@@ -1,0 +1,265 @@
+% !TeX program = xelatex
+% Conference-oriented research proposal (NOT a completed conference paper).
+% Build: xelatex main && bibtex main && xelatex main && xelatex main
+\documentclass[conference,a4paper,10pt]{IEEEtran}
+\usepackage{fontspec}
+\IfFontExistsTF{TeX Gyre Termes}{\setmainfont{TeX Gyre Termes}}{\setmainfont{Liberation Serif}}
+\IfFontExistsTF{TeX Gyre Heros}{\setsansfont{TeX Gyre Heros}}{\setsansfont{Liberation Sans}}
+\usepackage[vietnamese]{babel}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{newtxmath}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{enumitem}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage[unicode,hidelinks,breaklinks]{hyperref}
+\renewcommand{\abstractname}{Tóm tắt}
+\renewcommand{\IEEEkeywordsname}{Từ khóa}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\addto\captionsvietnamese{\renewcommand{\abstractname}{Tóm tắt}\renewcommand{\refname}{Tài liệu tham khảo}}
+\floatname{algorithm}{Thuật toán}
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+\setlist[itemize]{leftmargin=*,topsep=2pt,itemsep=1pt,parsep=0pt}
+\newcommand{\I}{\mathcal I}
+\newcommand{\E}{\mathcal E}
+\newcommand{\F}{\mathcal F}
+\newcommand{\N}{\mathcal N}
+\newcommand{\B}{\{0,1\}}
+\newcommand{\R}{\mathbb R}
+\newcommand{\one}{\mathbf 1}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\ProposalAuthor}{Tên tác giả}
+\newcommand{\ProposalAffiliation}{Đơn vị nghiên cứu}
+\hypersetup{pdftitle={ATP-Aware Dual-Guided Graph Reinforcement Learning for Laser Inter-Satellite Link Scheduling in LEO Networks},pdfauthor={Research proposal},pdfsubject={Vietnamese IEEE conference research proposal}}
+\title{ATP-Aware Dual-Guided Graph Reinforcement Learning for Laser Inter-Satellite Link Scheduling in LEO Networks\\[0.25em]
+\large Học tăng cường trên đồ thị có hướng dẫn đối ngẫu cho lập lịch liên kết laser liên vệ tinh LEO có xét thời gian ATP}
+\author{\IEEEauthorblockN{\ProposalAuthor} \IEEEauthorblockA{\ProposalAffiliation}\\[0.15em]
+\small ĐỀ XUẤT NGHIÊN CỨU CHO BÀI BÁO HỘI NGHỊ --- 29/11/2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Đề xuất này chuyển hướng nghiên cứu từ Pauli-Correlation Encoding và QAOA sang học tăng cường sâu cho bài toán lập lịch liên kết laser liên vệ tinh (LISL) trong mạng quỹ đạo thấp (LEO). Trọng tâm được giữ lại từ mô hình gốc là tính nhân quả của quá trình acquisition, tracking and pointing (ATP): hai đầu cuối laser có thể đã được dành riêng để thiết lập liên kết nhưng chưa được phép truyền dữ liệu. Một mô hình Markov với trạng thái tuổi acquisition được kết hợp cùng chính sách Graph PPO, bộ chọn hành động có mặt nạ bảo đảm tính khả thi của ghép cặp đầu cuối, và thông tin tắc nghẽn trích từ bài toán tối ưu phân bổ lưu lượng. Phần định tuyến và phân bổ tốc độ được giữ ở bộ giải cổ điển chung cho mọi đối chứng. Đề xuất chỉ phát biểu các giả thuyết kiểm chứng và kế hoạch đánh giá, không báo cáo kết quả thực nghiệm chưa thực hiện. Điểm mới phải được kiểm tra trực tiếp với các công trình MADRL và safe RL đã xuất bản cho LISL, không dựa vào phát biểu chung rằng ``dùng RL cho vệ tinh'' là mới.
+\end{abstract}
+\begin{IEEEkeywords}
+LEO, laser inter-satellite links, acquisition--tracking--pointing, reinforcement learning, graph neural network, action masking, routing, traffic allocation.
+\end{IEEEkeywords}
+
+\section{Bài toán và vị trí nghiên cứu}
+\subsection{Động lực}
+Gu và cộng sự đề xuất DuJo để phối hợp ghép cặp đầu cuối laser (LCT), định tuyến và phân bổ tốc độ bằng phân rã Lagrange trong mỗi snapshot~\cite{gu2026dujo}. Phần thử nghiệm ATP của DuJo cho thấy thông lượng thực giảm nếu topology thay đổi liên tục và phải chờ acquisition. Proposal ATP--PCE trước đây của nhóm phát triển mô hình nhiều khe với ba trạng thái $c_{e,t}$ (chiếm dụng), $b_{e,t}$ (bắt đầu thiết lập) và $a_{e,t}$ (đủ điều kiện truyền). Trong phiên bản hiện tại, mô hình vật lý và các đối chứng MILP/LP được giữ lại; QUBO, PCE-VQA và QAOA không còn là thành phần chính.
+
+\subsection{Không thể định vị novelty chỉ bằng RL}
+Wang và cộng sự đã áp dụng multi-agent DRL cho lập lịch liên kết laser động kết hợp routing~\cite{wang2024madrl}. Yi và cộng sự sử dụng safe RL với cơ chế shield cho lập lịch liên kết quang và routing, tập trung vào việc tránh tắc nghẽn gây mất gói~\cite{yi2025saferl}. Ron và cộng sự đã tối ưu topology phụ thuộc thời gian và link churn trong INFOCOM 2025~\cite{ron2025dotd}; Dobariya và Hobiger dùng policy gradient, pointer network và masking cho lịch liên lạc vệ tinh--mặt đất~\cite{dobariya2026pointer}. Do đó các khái niệm ``RL'', ``đồ thị'', ``mặt nạ hành động'' và ``lập lịch động'' không phải đóng góp mới độc lập.
+
+\textbf{Giả thuyết nghiên cứu cần kiểm định:} khi ATP được biểu diễn như một bộ đếm trạng thái thực và chính sách sử dụng tín hiệu nghẽn từ LP, một tác tử được huấn luyện theo chuỗi thời gian có thể đưa ra lịch mang lại thông lượng hữu dụng tốt hơn các baseline mạnh trong cùng ngân sách thời gian điều khiển. Kết quả có thể không cải thiện; đề tài được thiết kế để đo được cả kết quả âm.
+
+\section{Mục tiêu và đóng góp dự kiến}
+\textbf{Mục tiêu O1:} tạo môi trường mô phỏng nhân quả, trong đó liên kết chiếm dụng LCT ngay từ khi được chọn nhưng chỉ có dung lượng sau khi hết thời gian ATP. \textbf{O2:} thiết kế Graph PPO có hành động ghép cặp hợp lệ, tận dụng lịch sử liên kết, dự báo quỹ đạo và tín hiệu giá tắc nghẽn. \textbf{O3:} đo thông lượng thực, tỷ lệ nhu cầu phục vụ, link churn, thời gian suy luận và khả năng khái quát sang kịch bản/quỹ đạo chưa huấn luyện.
+
+Các đóng góp có thể trình bày trong bài hội nghị nếu được thực nghiệm ủng hộ: (C1) một môi trường ATP--LISL có tính Markov và kiểm thử được; (C2) một chính sách graph--masked có thêm tín hiệu congestion/dual, kết hợp LP phân bổ traffic; (C3) phép đối chứng có cấu trúc chứng minh từng thành phần mang lại lợi ích, thay vì chỉ so sánh RL với greedy yếu.
+
+\begin{table*}[t]
+\caption{Chuyển hóa những thành phần từ proposal ATP--PCE sang đề tài học tăng cường.}
+\label{tab:conversion}
+\centering\small
+\begin{tabularx}{\textwidth}{p{3.1cm}XX}
+\toprule
+Thành phần & Giữ nguyên hoặc kế thừa & Thay đổi cho nghiên cứu hội nghị \\
+\midrule
+LCT, visibility, dung lượng, demand & Giữ mô hình quỹ đạo, giới hạn cơ khí và lưu lượng & Là dữ liệu đầu vào môi trường và đặc trưng đồ thị \\
+ATP $c,b,a$ và lịch sử & Giữ bất biến ràng buộc và phép kiểm tra trạng thái & Chuyển thành trạng thái Markov có bộ đếm acquisition \\
+Matching qua thời gian & Giữ ràng buộc một đối tác trên mỗi LCT & Graph actor sinh matching tuần tự với feasibility mask \\
+Routing và flow allocation & Giữ Dijkstra/LP làm bộ đánh giá chung & Thông lượng LP thành phần thưởng; dual price làm đặc trưng trạng thái \\
+MILP/rolling horizon & Giữ MILP nhỏ, heuristic ATP-aware & Dùng làm upper bound/teacher/baseline khi có thể \\
+QUBO, PCE, QAOA & Không cần cho bài hội nghị RL & Chỉ là công việc tương lai, tránh trộn hai hướng trong một bài ngắn \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Mô hình hệ thống}
+\subsection{Quỹ đạo và đồ thị LCT}
+Xét $I$ vệ tinh, mỗi vệ tinh mang $N'$ LCT và đồ thị ứng viên $G_t^{\rm LCT}=(\N,\E_t)$ tại khe $t$. Một cạnh $e=(n,m)$ khả thi khi hai LCT thuộc hai vệ tinh khác nhau, không vượt tầm laser, và hướng nhìn nằm trong vùng FOR của cả hai. Đặt $\chi_{e,t}\in\B$ là kết quả kiểm tra hình học, $r_{e,t}\geq0$ là dung lượng hữu dụng khi liên kết đã ổn định. Các đại lượng này là đầu vào đã tính trước; nghiên cứu ban đầu không học trực tiếp động lực học quỹ đạo hoặc kênh quang.
+
+\subsection{Ba đại lượng vật lý}
+Đặt $c_{e,t}=1$ nếu liên kết chiếm dụng cả hai đầu cuối trong khe $t$, $b_{e,t}=c_{e,t}(1-c_{e,t-1})$ là sự kiện acquisition mới và $a_{e,t}=1$ nếu liên kết được phép truyền. Với mọi LCT $n$:
+\begin{equation}
+\sum_{e\in\delta(n)} c_{e,t}\leq1,\quad
+0\leq c_{e,t}\leq\chi_{e,t}.
+\label{eq:matching}
+\end{equation}
+Ràng buộc chiếm dụng áp dụng cho $c$, không cho $a$: một LCT đang trong quá trình acquisition không thể đồng thời đặt lịch một liên kết khác.
+
+Chia thời gian thành các khe $\Delta$ giây và đặt $d_e=\lceil\tau_e/\Delta\rceil$, trong đó $\tau_e$ là thời gian ATP. Gọi $h_{e,t}\in\{0,\ldots,d_e\}$ là số khe liên tiếp gần nhất \emph{trước} $t$ mà cạnh $e$ được duy trì, đã cắt ngưỡng ở $d_e$. Sau khi chính sách chọn $c_{e,t}$, mô hình chuyển trạng thái chính xác:
+\begin{align}
+a_{e,t}&=c_{e,t}\,\one[h_{e,t}=d_e], \label{eq:ready}\\
+h_{e,t+1}&=\begin{cases}
+\min(d_e,h_{e,t}+1),&c_{e,t}=1,\\
+0,&c_{e,t}=0.
+\end{cases}\label{eq:age}
+\end{align}
+Tại thời điểm bắt đầu một liên kết hoàn toàn mới, $h_{e,t}=0$; nếu $d_e=2$, chuỗi $c=(1,1,1,1)$ dẫn đến $a=(0,0,1,1)$. Quy tắc trên tương đương với $a_{e,t}=\prod_{\ell=0}^{d_e}c_{e,t-\ell}$ khi đã cho lịch sử đúng; $d_e=0$ cho $a=c$. Khi mất visibility hoặc bị bỏ, tiến độ acquisition bị hủy; không được khởi tạo lại tất cả bộ đếm tại biên cửa sổ.
+
+\subsection{Dung lượng mạng và hàm đánh giá}
+Dùng đồ thị vệ tinh $G_t^{\rm SAT}$ suy từ các LCT đang \emph{sẵn sàng}. Dung lượng hướng $i\to j$ được tính bằng
+\begin{equation}
+R_{ij,t}=\sum_{e\in\E_{ij,t}}r_{e,t}a_{e,t}.
+\label{eq:capacity}
+\end{equation}
+Tập commodities $\F_t$ gồm cặp gateway--vệ tinh cần phục vụ. Để giảm chi phí lấy mẫu RL, cố định một bộ chọn tuyến $\mathcal R$ (Dijkstra trên mạng sẵn sàng với quy tắc tie-break xác định). Khi $\mathcal R$ đã chọn đường $P_{f,t}$, gọi $q_{f,t}\geq0$ là tốc độ truyền. Tại mỗi khe, giải LP:
+\begin{align}
+F_t&=\max_{\bm q\geq0}\ \sum_{f\in\F_t}q_{f,t}, \label{eq:lpobj}\\
+\text{s.t. }\quad
+\sum_{f:(i,j)\in P_{f,t}}q_{f,t}&\leq R_{ij,t}, \label{eq:lpcap}\\
+\sum_{f:s_f=i}q_{f,t}&\leq Q_{i,t},\quad
+\sum_{f:d_f=i}q_{f,t}\leq D_{i,t}. \label{eq:lpsd}
+\end{align}
+Nếu commodity không có đường thì $q_{f,t}=0$. Mô hình sử dụng một tuyến định trước trên mỗi commodity trong lõi RL, \textbf{không} được gọi là joint path--MILP tối ưu toàn cục. Mọi baseline dùng cùng quy tắc routing, LP và bộ mô phỏng ATP để tránh đánh tráo bài toán.
+
+\section{Mô hình Markov và thuật toán RL}
+\subsection{Trạng thái, hành động và chuyển trạng thái}
+Một quan sát tại khe $t$ có thể viết
+\begin{equation}
+\begin{split}
+o_t=\big(&G_{t:t+H}^{\rm LCT},\{r_{e,t}\},\{\chi_{e,t}\},
+\{h_{e,t}\},\{c_{e,t-1}\},\\
+&\{Q_{i,t},D_{i,t}\},\{\lambda_{ij,t-1}\},\omega_t\big),
+\end{split}
+\label{eq:state}
+\end{equation}
+trong đó $\omega_t$ chứa thời điểm quỹ đạo và/hoặc dự báo traffic hợp lệ trong cửa sổ $H$. Đồ thị tương lai chỉ bao gồm dự báo quỹ đạo công khai, không chứa traffic test tương lai chưa quan sát. Nếu traffic có trạng thái ẩn thì đây là bài toán quan sát từng phần (POMDP); RNN/GRU có thể là ablation, không mặc định rằng quan sát trên luôn là trạng thái Markov đầy đủ.
+
+Hành động chính là một matching $c_t\in\mathcal C_t$. Để không dùng một vector Bernoulli độc lập dễ vi phạm (\ref{eq:matching}), chính sách chọn tuần tự các cạnh $e_1,\ldots,e_J$ hoặc token STOP. Sau mỗi lựa chọn, những cạnh trùng đầu cuối đã dùng hoặc không visibility bị loại khỏi mask. Kết quả là một matching hợp lệ theo cấu trúc; nếu hai hướng chia sẻ một cặp LCT vật lý, chỉ xây một biến cạnh vô hướng cho cặp đó.
+
+\subsection{Mạng Graph PPO có hướng dẫn đối ngẫu}
+Dùng một GNN nhỏ tính embedding $\bm z_{n,t}$ của từng LCT/vệ tinh và một readout cho critic. Với mỗi cạnh ứng viên $e=(n,m)$, actor tạo logit
+\begin{equation}
+\ell_e=\operatorname{MLP}\big[
+\bm z_n,\bm z_m,r_{e,t},h_{e,t}/(d_e+1),
+\one(c_{e,t-1}=1),\bar\lambda_{e,t-1}\big].
+\label{eq:actor}
+\end{equation}
+$\bar\lambda$ là đặc trưng tắc nghẽn lấy từ shadow prices của LP trên topology trước đó, hoặc từ một phép tính giá độc lập được \emph{ghi rõ chi phí}; giá không tồn tại trên cạnh chưa hoạt động được đặt mặt nạ riêng thay vì tự nhận là giá chính xác. Softmax thực hiện trên các hành động còn hợp lệ và STOP. PPO~\cite{schulman2017ppo} cập nhật cả actor và critic trên các rollout thời gian; mạng và optimizer cổ điển được dùng cho suy luận sau khi train.
+
+Lợi ích riêng của \emph{dual guidance} cần được kiểm định bằng ablation ``không có $\lambda$'' và đối chứng với một heuristic chỉ dùng $\lambda$, vì tăng hiệu năng có thể đến từ chất lượng oracle LP chứ không phải học tăng cường. Dấu của dual của LP phụ thuộc quy ước solver; mọi đặc trưng phải được chuẩn hóa theo một định nghĩa rõ ràng, không trộn với multiplier nới lỏng của DuJo khi chưa hiệu chỉnh.
+
+\subsection{Reward: không đếm dữ liệu ATP hai lần}
+Phần thưởng chính được tính sau khi thực hiện matching, chuyển ATP và giải routing--LP:
+\begin{equation}
+r_t^{\rm RL}
+=\underbrace{\frac{\Delta F_t}{B_{0,t}}}_{\text{dữ liệu đã phục vụ}}
+-\eta\sum_e b_{e,t}-\xi\,\mathsf{U}_t.
+\label{eq:reward}
+\end{equation}
+$B_{0,t}>0$ là hệ số chuẩn hóa được chọn từ tập train (ví dụ nhu cầu trung bình mỗi khe), không dùng thông tin test; $\mathsf{U}_t$ là chỉ số bất công hoặc mức thiếu đáp ứng tùy chọn. Nếu không có traffic, đặt $F_t=0$ và chỉ dùng quy tắc điều khiển đã công bố. \textbf{Tổn thất thời gian acquisition đã làm giảm $F_t$ qua $a_{e,t}$}; hạng $\eta$ chỉ biểu diễn thêm chi phí thiết lập, không thể dùng để thay delay. Thí nghiệm chính đặt $\eta=0$ và thay đổi $\eta$ trong kiểm tra nhạy.
+
+Mục tiêu của tác tử là $J(\pi)=\mathbb E_\pi[\sum_{t=0}^{T-1}\gamma^t r_t^{\rm RL}]$. Báo cáo thêm $\sum_t\Delta F_t$ độc lập với reward có penalty. Nếu dùng $\gamma<1$, phải công bố cả tác động của chiết khấu đến mục tiêu dữ liệu dài hạn.
+
+\begin{algorithm}[t]
+\caption{Graph PPO với lịch ATP nhân quả và routing--LP}
+\label{alg:rollout}
+\begin{algorithmic}[1]
+\Require Trace hình học/traffic; lịch sử $c_{-1},h_0$; chính sách $\pi_\theta$
+\For{episode huấn luyện hoặc đánh giá}
+\For{$t=0,\ldots,T-1$}
+\State Tạo $G_t$, quan sát $o_t$, visibility mask
+\State Actor chọn tuần tự matching $c_t$ với mask, rồi STOP
+\State Tính $b_t$, $a_t$ và $h_{t+1}$ theo (\ref{eq:ready})--(\ref{eq:age})
+\State Cập nhật dung lượng (\ref{eq:capacity}); chọn đường $\mathcal R$
+\State Giải LP (\ref{eq:lpobj})--(\ref{eq:lpsd}) để nhận $F_t$ và dual
+\State Tính reward (\ref{eq:reward}); lưu transition
+\EndFor
+\If{đang huấn luyện}
+\State Tính advantage (GAE); cập nhật graph actor--critic bằng PPO
+\EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\section{Hợp thức hóa mô hình và kiểm thử}
+Bắt buộc xây các test độc lập trước khi chạy RL: (T1) không có LCT nào thuộc hai liên kết được chọn; (T2) liên kết mới chờ đúng $d_e$ khe; (T3) ngắt rồi nối lại phải bắt đầu ATP lại; (T4) liên kết còn hoạt động khi chuyển episode rolling window không bị reset; (T5) tổng dữ liệu trên các cung không vượt dung lượng đã sẵn sàng; (T6) tại $\tau=0$, kết quả trùng với mô hình ATP không delay; (T7) khi giữ một matching cố định và traffic cố định, LP cho cùng nghiệm giữa RL và baseline. Trong các trường hợp nhỏ, so sánh exhaustive search/MILP với policy để phân biệt tối ưu hóa kém và simulator sai.
+
+\section{Thiết kế thực nghiệm cho bài hội nghị}
+\subsection{Dữ liệu và quy mô}
+Khởi đầu bằng chòm tổng hợp có quỹ đạo và visibility tái lập được; sau đó đóng băng một tập TLE với epoch ghi rõ. Giữ các giả định tham chiếu có chọn lọc từ DuJo: $N'=2$ LCT/vệ tinh, $z_{\max}=3000$ km, nửa góc FOR $60^\circ$, và các mức ATP $\tau\in\{0,10,20,30\}$ giây~\cite{gu2026dujo}. Đây là cấu hình \emph{mô phỏng}, không phải thông số thực tế áp dụng cho mọi vệ tinh. Kịch bản cơ sở dùng $\Delta=10$ giây, $H=12$ khe dự báo hình học, episode 60--120 khe; thay đổi $H$ và $\Delta$ để tránh phụ thuộc một cấu hình.
+
+Các mức quy mô \emph{dự kiến}: 6--12 vệ tinh cho sanity/exact checks; 16, 32, 64 cho train; 64, 128 cho test khả năng khái quát. Mạng có hàng nghìn vệ tinh là hướng tiếp theo nếu có chia vùng; chưa được coi là kết quả sẵn có. Tách test theo thời gian/quỹ đạo và pattern tải, không chia ngẫu nhiên các snapshot kề nhau.
+
+\subsection{Đối chứng công bằng}
+\begin{table*}[t]
+\caption{Các baseline tối thiểu và giả thuyết cần kiểm chứng.}
+\label{tab:baseline}
+\centering\small
+\begin{tabularx}{\textwidth}{p{4cm}XX}
+\toprule
+Phương pháp & Thiết kế & Câu hỏi được trả lời \\
+\midrule
+Greedy capacity + ATP replay & Matching theo dung lượng/link weight, thực thi ATP thực & Đánh giá chính sách chỉ tối ưu tức thời \\
+Persistence/hysteresis & Giữ liên kết cũ nếu còn khả thi; đổi khi vượt ngưỡng & RL có tốt hơn chính sách đơn giản có xét ATP? \\
+DuJo + ATP replay & Matching/routing DuJo theo snapshot, dùng simulator ATP chung & Lợi ích của quyết định theo chuỗi thay vì snapshot \\
+Rolling-horizon MILP (nhỏ) & Dùng cùng $c,b,a$ và LP/path model được đặc tả rõ & Khoảng cách so với nghiệm tham chiếu ở quy mô nhỏ \\
+PPO + MLP + mask & Vector đặc trưng, cùng action builder và reward & GNN có thực sự cần thiết? \\
+Graph PPO không dual & Cùng graph, mask, ATP và reward nhưng bỏ dual features & Giá tắc nghẽn có đóng góp độc lập? \\
+Graph PPO không trạng thái ATP & Ẩn countdown, vẫn thực thi ATP trong simulator & Ghi nhớ ATP giúp chính sách ra quyết định tốt hơn? \\
+Graph PPO với delay surrogate & Thay readiness thật bằng hạng switching penalty trong quyết định & Mô hình trễ vật lý có cần thiết? \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Nếu triển khai thêm phương pháp MADRL 2024 hoặc safe RL 2025, phải tái lập chính xác định nghĩa môi trường và mục tiêu rồi mới so sánh số trực tiếp. Nếu chỉ triển khai phiên bản đơn giản hóa, ghi rõ ``inspired baseline'', không gán tên thuật toán hoặc kết quả của bài gốc.
+
+\subsection{Các thước đo bắt buộc}
+Thông lượng đầu-cuối là
+\begin{equation}
+B_{\rm served}=\Delta\sum_{t=0}^{T-1}F_t,\qquad
+\bar R=B_{\rm served}/(T\Delta).
+\end{equation}
+Báo thêm served-demand ratio, số acquisition mới $N_{\rm start}=\sum_{e,t} b_{e,t}$, tỷ lệ khe đã chiếm dụng nhưng chưa ready
+\begin{equation}
+\rho_{\rm ATP}=\frac{\sum_{e,t}(c_{e,t}-a_{e,t})}
+{\max\{1,\sum_{e,t}c_{e,t}\}},
+\end{equation}
+link lifetime, tải các gateway, số commodity không có đường, fairness, wall-clock inference (bao gồm LP), và độ lệch so với MILP khi có chứng chỉ. Báo số episode train và thời gian train riêng, không so tốc độ inference RL với thời gian tối ưu MILP offline rồi coi là tăng tốc toàn pipeline.
+
+\subsection{Ablation, độ bền và thống kê}
+Thực hiện ít nhất 5 seed train cho cấu hình chính khi đủ nguồn lực và đánh giá trên nhiều trace test độc lập; bootstrap theo \emph{trace}, không theo từng snapshot tương quan. Tạo các mức tải thấp/vừa/cao, biến thiên traffic, sai số dự báo và các tình huống mất link đột ngột. Mỗi baseline có cùng dữ liệu, ATP, routing, LP và ngân sách thời gian. Để minh bạch, báo kết quả âm, số episode thất bại, dead end, và trường hợp model chọn STOP quá sớm.
+
+\section{Kế hoạch triển khai nhanh: 8 tuần}
+\begin{table}[t]
+\caption{Lộ trình tối thiểu để hình thành bản thảo hội nghị.}
+\label{tab:roadmap}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{p{0.65cm}X}
+\toprule
+Tuần & Công việc / điều kiện hoàn thành \\
+\midrule
+1 & Khóa simulator ATP và các test nhân quả; sửa các lỗi thời điểm ready \\
+2 & Routing--LP, greedy, persistence; kiểm tra MILP nhỏ \\
+3 & Môi trường Gymnasium; Maskable PPO + MLP baseline \\
+4 & Graph actor--critic, autoregressive matching và STOP \\
+5 & Dual features, huấn luyện ổn định, ablation chính \\
+6 & TLE cố định, test generalization và nhiều mức tải \\
+7 & Chạy nhiều seed; thống kê/đồ thị/runtime, kiểm tra bất thường \\
+8 & Viết bài hội nghị 6--8 trang; chuẩn hóa code, bảng và limitations \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Tái sử dụng project đang có}
+Trong môi trường Python ATP--PCE v0.1, các file \texttt{atp.py}, \texttt{scenario.py} và \texttt{routing.py} có thể được dùng làm phần khởi đầu. \texttt{milp.py} hiện mới giải surrogate topology-only và \texttt{routing.py} dùng đường ít hop + LP; chưa phải DuJo đầy đủ hay joint path--MILP. Cần tạo \texttt{envs/atp\_leo\_env.py}, \texttt{models/graph\_actor.py}, \texttt{train\_ppo.py}, \texttt{evaluate.py}; không dùng kết quả toy demo hiện có làm kết quả hội nghị. Với quỹ đạo thật, cần tích hợp mô-đun SGP4/TLE và kiểm tra visibility/che khuất theo giả định được công bố.
+
+\section{Phạm vi bài báo và tiêu chí quyết định}
+Bản thảo hội nghị nên tập trung vào \textbf{một} phương pháp chính: Graph PPO + physical ATP + LP congestion features. Không mở rộng đồng thời sang MARL phân tán, QAOA hoặc phần cứng quang thực nếu chưa có chứng cứ. Cấu trúc bài báo dự kiến: (I) Introduction/Related Work; (II) System Model and ATP-aware MDP; (III) Proposed Dual-Guided Graph PPO; (IV) Experimental Design and Results; (V) Ablation/Limitations; (VI) Conclusion.
+
+\textbf{Go/No-Go sau tuần 4:} nếu chính sách chỉ học dừng hoạt động hoặc không thắng được persistent matching ở tập validation, ưu tiên kiểm tra reward, LP, mask và thông tin ATP trước khi tăng mạng. \textbf{Go/No-Go sau tuần 6:} nếu graph policy không thắng MLP PPO khi cùng budget, loại bỏ claim về GNN; nếu dual không có lợi, loại khỏi tựa đề và công bố ATP-aware policy kèm chứng cứ. Nếu hiệu năng chỉ thắng greedy mà thua heuristic ATP-aware/MILP nhỏ, chưa đủ để trình bày một đóng góp thuật toán mạnh.
+
+\section{Kết luận}
+Chuyển từ PCE/QAOA sang RL là hợp lý với mục tiêu tạo bản thử nghiệm và bản thảo hội nghị trong thời gian ngắn, vì không cần statevector lớn, shot budget hay hardware quantum. Nhưng công trình chỉ đủ sức thuyết phục khi chỉ ra điều kiện mà \emph{đếm thời gian ATP nhân quả}, \emph{quyết định matching khả thi} và \emph{tín hiệu tắc nghẽn mạng} thực sự cải thiện lưu lượng sau acquisition trên các bài toán LEO có dữ liệu kiểm tra độc lập. Đề xuất này là kế hoạch khoa học, không phải bài báo đã có kết quả.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leo-atp-graph-rl"
+version = "0.3.0"
+description = "Causal ATP-aware LEO laser link scheduling with Graph PPO, LP and reproducible baselines"
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+authors = [{name = "Research prototype"}]
+dependencies = [
+  "numpy>=1.26,<3",
+  "scipy>=1.12,<2",
+  "networkx>=3.0,<4",
+  "gymnasium>=1.0,<2",
+  "torch>=2.2,<3",
+  "PyYAML>=6,<7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10"]
+tle = ["sgp4>=2.23,<3"]
+plots = ["matplotlib>=3.8,<4"]
+
+[project.scripts]
+leo-rl-train = "leo_graph_rl.train:main"
+leo-rl-eval = "leo_graph_rl.evaluate:main"
+leo-rl-smoke = "leo_graph_rl.smoke:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

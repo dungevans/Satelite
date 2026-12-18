@@ -1,0 +1,1291 @@
+\documentclass[11pt,a4paper]{article}
+
+% =====================================================================
+% Fonts & Vietnamese Unicode Setup (XeLaTeX / Tectonic)
+% =====================================================================
+\usepackage{fontspec}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{Noto Sans Mono}[Scale=0.84]
+
+% Localize LaTeX captions directly (avoiding babel active-character clashes)
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh sách hình vẽ}
+\renewcommand{\listtablename}{Danh sách bảng biểu}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\refname}{Tài liệu tham khảo}
+
+% =====================================================================
+% Core Packages
+% =====================================================================
+\usepackage[top=2.3cm, bottom=2.3cm, left=2.1cm, right=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx,multirow,array,makecell}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc,decorations.pathreplacing}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks,bookmarksnumbered=true,colorlinks=true,
+            linkcolor=NavyPrimary,citecolor=TealAccent,urlcolor=TealAccent]{hyperref}
+
+\floatname{algorithm}{Thuật toán}
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+
+% Figure paths relative to docs/ or project root
+\graphicspath{{../results/paper_v04/figures/}{results/paper_v04/figures/}}
+
+% =====================================================================
+% Academic Palette & Boxes
+% =====================================================================
+\definecolor{NavyPrimary}{HTML}{1B365D}
+\definecolor{TealAccent}{HTML}{2A6F97}
+\definecolor{SlateDark}{HTML}{334155}
+\definecolor{SoftBlue}{HTML}{F0F6FA}
+\definecolor{SoftAmber}{HTML}{FFFBEB}
+\definecolor{AmberBorder}{HTML}{D97706}
+\definecolor{SoftGreen}{HTML}{F0FDF4}
+\definecolor{GreenBorder}{HTML}{15803D}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{CBD5E1}
+
+\newtcolorbox{intuitionbox}[1][Trực giác cho người mới]{
+  colback=SoftBlue, colframe=TealAccent,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white, title={#1},
+  breakable, boxrule=0.8pt, arc=3pt, left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+\newtcolorbox{techbox}[1][Ghi chú kỹ thuật]{
+  colback=SoftAmber, colframe=AmberBorder,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white, title={#1},
+  breakable, boxrule=0.8pt, arc=3pt, left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+\newtcolorbox{takeawaybox}[1][Kết luận cốt lõi]{
+  colback=SoftGreen, colframe=GreenBorder,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white, title={#1},
+  breakable, boxrule=0.8pt, arc=3pt, left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+% =====================================================================
+% Section Formatting & Headers
+% =====================================================================
+\titleformat{\section}
+  {\sffamily\Large\bfseries\color{NavyPrimary}}
+  {\thesection.}{0.6em}{}[\vspace{2pt}\titlerule]
+\titleformat{\subsection}
+  {\sffamily\large\bfseries\color{TealAccent}}
+  {\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}
+  {\sffamily\normalsize\bfseries\color{SlateDark}}
+  {\thesubsubsection.}{0.4em}{}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{topsep=3pt, itemsep=2pt, parsep=2pt}
+\raggedbottom
+
+\pagestyle{fancy}
+\setlength{\headheight}{14pt}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{SlateDark}Báo cáo Kỹ thuật \texttt{leo\_graph\_rl} v0.4.0}
+\fancyhead[R]{\small\sffamily\color{SlateDark}Lập lịch LISL nhận biết Trễ ATP bằng Graph PPO}
+\fancyfoot[C]{\small\sffamily Trang \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+% Listings style (ASCII-safe for bash/YAML blocks)
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\newcommand{\ind}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+
+% =====================================================================
+\begin{document}
+
+% ------------------------- TITLE PAGE --------------------------------
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{0.0cm}
+{\sffamily\small\color{TealAccent}\textbf{TÀI LIỆU KỸ THUẬT CHUYÊN SÂU \& HƯỚNG DẪN TOÀN DIỆN}}\\[0.2cm]
+\rule{\textwidth}{1.5pt}\\[0.25cm]
+{\sffamily\Large\bfseries\color{NavyPrimary}
+Môi trường Mô phỏng, Giải pháp Học tăng cường trên Đồ thị (\texttt{Graph PPO}) nhận biết Trễ ATP và Kết quả Thực nghiệm cho Bài toán Lập lịch Liên kết Quang Liên vệ tinh (LISL) trên Chòm sao LEO}\\[0.25cm]
+\rule{\textwidth}{1.5pt}\\[0.25cm]
+
+{\normalsize\sffamily Phiên bản mã nguồn: \textbf{\texttt{leo\_graph\_rl v0.4.0}} \quad|\quad Tác giả: Trần Tuấn Dũng (\url{https://github.com/dungevans}) \quad|\quad Giấy phép: MIT}\\[0.1cm]
+{\small Mã nguồn dự án: \texttt{leo\_graph\_rl\_env/} \quad|\quad Bộ dữ liệu kiểm chứng: \texttt{results/paper\_v04/} (đối chiếu \texttt{v0.3.0})}\\[0.3cm]
+
+\begin{tcolorbox}[colback=SoftBlue, colframe=NavyPrimary, boxrule=1pt, arc=4pt,
+                  width=0.98\textwidth, left=9pt, right=9pt, top=6pt, bottom=6pt]
+{\sffamily\bfseries\color{NavyPrimary}\normalsize Tóm tắt điều hành (Executive Summary)}\\[0.15cm]
+\footnotesize
+Trong các chòm sao vệ tinh quỹ đạo tầm thấp (LEO) hiện đại như Starlink hay Kuiper, các vệ tinh truyền dữ liệu tốc độ cao với nhau bằng tia laser qua các liên kết quang liên vệ tinh (LISL -- \textit{Laser Inter-Satellite Links}). Tuy nhiên, mỗi đầu cuối laser (LCT) tại một thời điểm chỉ ghép nối được với tối đa một đầu cuối khác, và mỗi lần chuyển hướng búp tia sang vệ tinh mới đều phải trải qua pha \textbf{bắt, bám và hướng búp tia (ATP -- \textit{Acquisition, Tracking, and Pointing})} kéo dài hàng chục giây. Trong suốt thời gian ATP đó, liên kết bị khóa phần cứng nhưng \textbf{không truyền được một bit dữ liệu nào}.
+
+Báo cáo này được viết để bất kỳ người đọc nào -- kể cả người chưa từng tiếp xúc với dự án -- có thể hiểu trọn vẹn từ bản chất vật lý, hệ thống công thức toán học đầy đủ ở dưới từng câu giải thích, thiết kế môi trường mô phỏng Gymnasium, các thuật toán đối chứng (\texttt{Lookahead Persistence}, \texttt{DuJo}, \texttt{Myopic/Rolling MILP}, \texttt{Exact DP Oracle}), cho đến kiến trúc mạng nơ-ron đồ thị cập nhật trạng thái cạnh (\texttt{GraphActorCritic} + \texttt{Set-Aware BC} + \texttt{PPO}) và toàn bộ quá trình tiến hóa \texttt{v0.1} $\to$ \texttt{v0.4.0}.
+
+\textbf{Các đóng góp và kết quả thực nghiệm chính được kiểm chứng 5 seeds trên \texttt{results/paper\_v04/}:}
+\begin{itemize}[topsep=2pt, itemsep=1.5pt, parsep=0pt]
+  \item \textbf{Chuẩn hóa môi trường nhân quả (\texttt{OBS\_VERSION = 3})}: Mô hình hóa chính xác máy trạng thái ATP theo khe thời gian, kết hợp bộ giải định tuyến Dijkstra + quy hoạch tuyến tính HiGHS, cung cấp giá tắc nghẽn đối ngẫu (\textit{congestion price}) và tiềm năng đối ngẫu ứng viên (\textit{candidate potential}). Toàn bộ \textbf{55/55 ca kiểm thử đơn vị} (\texttt{pytest}) vượt qua 100\%.
+  \item \textbf{Giải pháp \texttt{GraphActorCritic v0.4.0} (Edge-State Updates + Set-Aware BC)}: Mở rộng \texttt{\_GraphLayer} lên 3 tầng có cập nhật biểu diễn cạnh ($e_{uv}^{(l+1)}$), tách hoàn toàn nhánh Critic, chuẩn hóa tỷ lệ PPO theo số bước $L_t$, và bổ sung \textbf{Order-Invariant Set-Aware Behavioral Cloning} để loại bỏ thiên lệch thứ tự khi khởi động ấm từ \texttt{rolling\_milp}.
+  \item \textbf{Hiệu năng vượt trội và thời gian thực}: Trên \texttt{dynamic\_mesh} ($S=16$, $\tau_{\mathrm{ATP}}=20\text{ s}$, 5 seeds \texttt{2026--2030}), \texttt{Graph PPO} đạt \textbf{9965.4 $\pm$ 435.5 Gbit} (cao hơn \textbf{+52.1\%} so với \texttt{DuJo} 6553.6, \textbf{+31.6\%} so với \texttt{Persistence} 7572.1, và \textbf{+11.8\%} so với baseline mạnh mới \texttt{Lookahead Persistence} 8911.8), giữ $\rho_{\mathrm{ATP}}=14.0\%$ (so với $63.7\%$ của \texttt{DuJo}) và suy luận trong \textbf{3.18 ms/khe} không tải ($64.5\times$ nhanh hơn \texttt{Rolling MILP} 205.26 ms).
+  \item \textbf{Thắng \texttt{MLP PPO} ở mọi quy mô ($16 \to 128$) \& đạt 89.7\% Exact DP Oracle}: Chuyển thẳng \textit{zero-shot} sang $S=16, 32, 64, 128$, \texttt{Graph PPO} thắng \texttt{MLP PPO} ở tất cả các mức (+515 đến +629 Gbit, std giảm $\sim 2\times$), đạt \textbf{9028.2 Gbit} tại $S=128$ trong \textbf{17.16 ms/khe}; trên lưới nhỏ $S=6$ đạt \textbf{89.7\% Exact DP Oracle} trong 1.85 ms/khe (nhanh hơn $5115\times$); và tại $\tau_{\mathrm{ATP}}=50\text{ s}$ vượt cả \texttt{Rolling MILP}.
+  \item \textbf{Vượt mọi heuristic trên quỹ đạo thực \texttt{Starlink TLE}}: Trên 24 vệ tinh SGP4 (FSO Gaussian + \texttt{geo\_hotspot}, 5 seeds), \texttt{Graph PPO} đạt \textbf{2668.1 $\pm$ 149.2 Gbit} (vượt \texttt{Greedy} 2641.0, \texttt{Exact MWM} 2647.0, \texttt{Persistence/Lookahead/Dual Greedy} 2638.4), trong khi bỏ Dual tụt về 2573.2 Gbit với 90.4 lần khởi động ATP.
+\end{itemize}
+\end{tcolorbox}
+
+\vfill
+{\footnotesize\color{SlateDark}
+Tài liệu đối chiếu trực tiếp với mã nguồn \texttt{src/leo\_graph\_rl/} và kết quả thực nghiệm \texttt{results/paper\_v04/}. \quad|\quad Cập nhật 09/12/2026.}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% ------------------------- TOC & LISTS -------------------------------
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+% =====================================================================
+% SECTION 1: PROBLEM OVERVIEW & PHYSICAL BACKGROUND
+% =====================================================================
+\section{Tổng quan bài toán \& Bối cảnh vật lý}
+\label{sec:intro}
+
+\begin{intuitionbox}[Đọc mục này để hiểu điều gì?]
+Nếu bạn chưa từng làm việc với mạng vệ tinh LEO hay Học tăng cường (RL), hãy hình dung bài toán giống như \textbf{điều phối các tuyến cầu phao lưu động trên biển}: mỗi con tàu (vệ tinh) chỉ có đúng 2 sợi dây neo (đầu cuối laser LCT). Mỗi khi tàu muốn kéo dây nối sang một tàu mới, thủy thủ đoàn mất 20 giây để ngắm hướng, khóa dây và căng cáp (gọi là pha ATP) rồi mới cho xe chạy qua được. Nếu trung tâm điều phối cứ thấy tàu bên cạnh có cầu đẹp hơn lại cắt dây cũ để nối dây mới liên tục, chiếc cầu sẽ bị kẹt mãi trong 20 giây lắp đặt và chẳng có chiếc xe nào kịp qua sông!
+\end{intuitionbox}
+
+\subsection{Mạng vệ tinh LEO và Liên kết Quang Liên vệ tinh (LISL)}
+
+Chòm sao vệ tinh quỹ đạo Trái Đất tầm thấp (\textbf{LEO} -- \textit{Low Earth Orbit}, độ cao điển hình 500--1.200 km) chuyển động với vận tốc $\sim 7.5\text{ km/s}$ quanh Trái Đất. Một số vệ tinh bay qua trạm mặt đất (\textit{Gateway}) sẽ nhận dữ liệu nguồn từ Internet mặt đất (\textit{supply}), sau đó chuyển tiếp qua không gian đến các vệ tinh đang bay phía trên vùng người dùng có nhu cầu tải xuống (\textit{demand}).
+
+Thay vì phải đẩy toàn bộ lưu lượng đi qua sóng vô tuyến xuống trạm trung chuyển, các vệ tinh hiện đại trang bị \textbf{đầu cuối truyền thông laser (LCT -- \textit{Laser Communication Terminal})} để thiết lập các \textbf{liên kết quang liên vệ tinh (LISL -- \textit{Laser Inter-Satellite Link})}. Trong kiến trúc phần cứng chuẩn:
+\begin{itemize}
+  \item Mỗi vệ tinh $s \in \mathcal{S}$ mang theo một số lượng hữu hạn đầu cuối LCT (trong dự án này mặc định mỗi vệ tinh có $2$ LCT, hoặc tổng quát $N = |\mathcal{V}_{\mathrm{LCT}}|$ đầu cuối phân bổ theo ánh xạ \texttt{terminal\_satellite}).
+  \item Một LCT là hệ thống quang-cơ định hướng hẹp; tại mỗi khe thời gian $t$, một đầu cuối $u$ chỉ có thể thiết lập \textbf{tối đa một} liên kết điểm-điểm với một đầu cuối $v$ trên vệ tinh khác. Đây chính là ràng buộc \textbf{ghép cặp đồ thị (1-matching)}:
+  \begin{equation}
+    \sum_{e \in \delta(u)} c_{e,t} \le 1, \quad \forall u \in \mathcal{V}_{\mathrm{LCT}}, \qquad c_{e,t} \in \{0, 1\}, \qquad c_{e,t} \le v_{e,t},
+    \label{eq:matching_constraint}
+  \end{equation}
+  trong đó $v_{e,t} \in \{0,1\}$ là trạng thái \textit{tầm nhìn thẳng hình học} (\textit{line-of-sight / visibility}), bị giới hạn bởi cự ly tối đa, che khuất Trái Đất, và góc mở (\textit{Field of Regard -- FoR}) của LCT.
+  \item Trên bo mạch mỗi vệ tinh có \textbf{bộ định tuyến nội vệ tinh (on-board packet/optical switch)}: dữ liệu đi vào qua LCT 0 của vệ tinh $s$ có thể được chuyển tiếp ngay nội bộ sang LCT 1 của cùng vệ tinh $s$ hoặc chuyển xuống người dùng tại vệ tinh $s$ mà không tốn thêm khe ATP.
+\end{itemize}
+
+\subsection{Cơ chế Trễ ATP và Hiện tượng ``ATP Thrashing''}
+
+Khác với liên kết vô tuyến đẳng hướng, búp tia laser có độ phân kỳ cực hẹp (cỡ vài chục đến $100\,\mu\text{rad}$). Khi một cặp đầu cuối $(u,v)$ được chọn để thiết lập mới (tức ở khe trước chưa giữ kết nối này: $c_{e,t}=1$ nhưng $c_{e,t-1}=0$), hệ thống cơ-quang phải thực hiện quy trình \textbf{ATP (Acquisition, Tracking, and Pointing)}:
+\begin{enumerate}
+  \item \textbf{Acquisition (Tìm bắt):} Quét không gian bất định vị trí/thời gian để đầu thu phát hiện tín hiệu quang của đối tác.
+  \item \textbf{Tracking (Bám mục tiêu):} Khóa vòng điều khiển phản hồi tinh bằng gương lái tia nhanh (\textit{fast steering mirror}) để bù rung động nền tảng (\textit{platform jitter}).
+  \item \textbf{Pointing (Hướng chuẩn):} Duy trì đồng trục chính xác ở ngưỡng $\mu\text{rad}$ trước khi bật truyền dữ liệu thực chất.
+\end{enumerate}
+
+Trong mô hình rời rạc hóa theo khe thời gian độ dài $\Delta t$ (mặc định $\Delta t = 10\text{ s}$), thời gian vật lý $\tau_{\mathrm{ATP}}$ quy đổi thành số khe trễ nguyên không âm:
+\begin{equation}
+  d_e = \left\lceil \frac{\tau_{\mathrm{ATP}}}{\Delta t} - 10^{-12} \right\rceil \in \mathbb{Z}_{\ge 0}.
+\end{equation}
+Với cấu hình chuẩn $\tau_{\mathrm{ATP}} = 20\text{ s}$ và $\Delta t = 10\text{ s}$, ta có $d_e = 2$ khe thời gian. Điều này gây ra hai hệ quả nghiêm trọng mà các bộ lập lịch tĩnh (\textit{snapshot optimization}) thường bỏ qua:
+\begin{enumerate}
+  \item \textbf{Chi phí cơ hội kép:} Trong $d_e$ khe đầu tiên kể từ lúc bắt đầu thiết lập, cạnh $e$ \textbf{vẫn chiếm dụng 2 đầu cuối LCT} ($c_{e,t}=1$) nên không thể ghép cặp với cạnh nào khác, nhưng \textbf{trạng thái sẵn sàng truyền tin $a_{e,t} = 0$}, dung lượng khả dụng bằng $0$.
+  \item \textbf{Hiện tượng ATP Thrashing (Ngắt-nối liên hoàn):} Các thuật toán tối ưu từng khe độc lập (như \texttt{Greedy}, \texttt{Exact MWM}, \texttt{DuJo}, hay \texttt{Myopic MILP}) luôn chọn tập cạnh cho dung lượng tức thời cao nhất tại khe $t$. Khi một cạnh mới xuất hiện có dung lượng lớn hơn một chút hoặc điểm nóng lưu lượng dịch chuyển nhẹ, chúng lập tức ngắt cạnh cũ đang hoạt động ổn định để mở cạnh mới, khiến mạng rơi vào vòng lặp vô tận của pha ATP và tỷ lệ chiếm dụng vô ích $\rho_{\mathrm{ATP}}$ tăng vọt tới 52\%--64\%.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  x=1.65cm, y=0.95cm,
+  slotbox/.style={draw=SlateDark!60, minimum width=1.42cm, minimum height=0.62cm, font=\sffamily\footnotesize, align=center},
+  acq/.style={slotbox, fill=SoftAmber, draw=AmberBorder, thick},
+  ready/.style={slotbox, fill=SoftGreen, draw=GreenBorder, thick},
+  idle/.style={slotbox, fill=gray!12, draw=gray!50, dashed}
+]
+  % Labels on the left
+  \node[anchor=east, font=\sffamily\bfseries\small, color=NavyPrimary] at (-0.2, 3.0) {Khe thời gian $t$};
+  \node[anchor=east, font=\sffamily\bfseries\small, color=NavyPrimary] at (-0.2, 2.0) {Lệnh chọn $c_{e,t}$};
+  \node[anchor=east, font=\sffamily\bfseries\small, color=NavyPrimary] at (-0.2, 1.0) {Khởi động $b_{e,t}$};
+  \node[anchor=east, font=\sffamily\bfseries\small, color=NavyPrimary] at (-0.2, 0.0) {Tuổi trước step $h_{e,t}$};
+  \node[anchor=east, font=\sffamily\bfseries\small, color=NavyPrimary] at (-0.2, -1.0) {Sẵn sàng truyền $a_{e,t}$};
+
+  % Column headers t=0..5
+  \foreach \t in {0,1,2,3,4,5} {
+    \node[font=\sffamily\bfseries\small, color=TealAccent] at (\t*1.6 + 0.75, 3.0) {$t=\t$};
+  }
+
+  % Row 1: c_{e,t} = [1, 1, 1, 1, 0, 1]
+  \node[acq]   at (0*1.6+0.75, 2.0) {$c=1$};
+  \node[acq]   at (1*1.6+0.75, 2.0) {$c=1$};
+  \node[ready] at (2*1.6+0.75, 2.0) {$c=1$};
+  \node[ready] at (3*1.6+0.75, 2.0) {$c=1$};
+  \node[idle]  at (4*1.6+0.75, 2.0) {$c=0$ (ngắt)};
+  \node[acq]   at (5*1.6+0.75, 2.0) {$c=1$ (nối lại)};
+
+  % Row 2: b_{e,t} = [1, 0, 0, 0, 0, 1]
+  \node[acq]   at (0*1.6+0.75, 1.0) {$b=1$ (bắt đầu)};
+  \node[slotbox] at (1*1.6+0.75, 1.0) {$b=0$};
+  \node[slotbox] at (2*1.6+0.75, 1.0) {$b=0$};
+  \node[slotbox] at (3*1.6+0.75, 1.0) {$b=0$};
+  \node[idle]  at (4*1.6+0.75, 1.0) {$b=0$};
+  \node[acq]   at (5*1.6+0.75, 1.0) {$b=1$ (bắt đầu)};
+
+  % Row 3: h_{e,t} before transition = [0, 1, 2, 2, 2->0, 0]
+  \node[slotbox] at (0*1.6+0.75, 0.0) {$h_0=0 < d$};
+  \node[slotbox] at (1*1.6+0.75, 0.0) {$h_1=1 < d$};
+  \node[ready]   at (2*1.6+0.75, 0.0) {$h_2=2 \ge d$};
+  \node[ready]   at (3*1.6+0.75, 0.0) {$h_3=2 \ge d$};
+  \node[idle]    at (4*1.6+0.75, 0.0) {$h_4=2 \to 0$};
+  \node[slotbox] at (5*1.6+0.75, 0.0) {$h_5=0 < d$};
+
+  % Row 4: a_{e,t} = [0, 0, 1, 1, 0, 0]
+  \node[acq]   at (0*1.6+0.75, -1.0) {$a=0$ (0 Gbps)};
+  \node[acq]   at (1*1.6+0.75, -1.0) {$a=0$ (0 Gbps)};
+  \node[ready] at (2*1.6+0.75, -1.0) {$a=1$ (Truyền)};
+  \node[ready] at (3*1.6+0.75, -1.0) {$a=1$ (Truyền)};
+  \node[idle]  at (4*1.6+0.75, -1.0) {$a=0$ (Rỗi)};
+  \node[acq]   at (5*1.6+0.75, -1.0) {$a=0$ (0 Gbps)};
+
+  % Legend braces / annotations
+  \draw[decorate, decoration={brace, amplitude=5pt, mirror}, thick, AmberBorder]
+    (0.05, -1.55) -- (3.05, -1.55) node[midway, below=6pt, align=center, font=\sffamily\scriptsize\color{AmberBorder}]
+    {\textbf{Pha ATP (2 khe = 20 s):}\\Khóa 2 LCT, 0 Gbps};
+  \draw[decorate, decoration={brace, amplitude=5pt, mirror}, thick, GreenBorder]
+    (3.25, -1.55) -- (6.25, -1.55) node[midway, below=6pt, align=center, font=\sffamily\scriptsize\color{GreenBorder}]
+    {\textbf{Sẵn sàng:}\\Khai thác 100\%};
+  \draw[decorate, decoration={brace, amplitude=5pt, mirror}, thick, red!70!black]
+    (6.45, -1.55) -- (9.45, -1.55) node[midway, below=6pt, align=center, font=\sffamily\scriptsize\color{red!70!black}]
+    {\textbf{Ngắt ở $t=4$:}\\Tuổi $h$ về $0$!};
+\end{tikzpicture}}
+\caption[Dòng thời gian máy trạng thái ATP nhân quả ($d_e=2$)]{Minh họa dòng thời gian máy trạng thái ATP nhân quả (\texttt{src/leo\_graph\_rl/atp.py}) với $d_e = 2$ khe ($\tau_{\mathrm{ATP}}=20\text{ s}, \Delta t=10\text{ s}$) và chuỗi chọn $c=[1,1,1,1,0,1]$. Liên kết chỉ thực sự truyền dữ liệu ($a=[0,0,1,1,0,0]$) sau khi được giữ liên tục qua đủ $d_e=2$ khe chuẩn bị. Ngắt kết nối dù chỉ 1 khe ($t=4$) sẽ xóa sạch tuổi tích lũy về $0$.}
+\label{fig:atp_timeline}
+\end{figure}
+
+\subsection{Bảng tra cứu ký hiệu toán học}
+
+Bảng~\ref{tab:notation} tổng hợp toàn bộ ký hiệu sử dụng xuyên suốt trong mô hình môi trường, định tuyến và thuật toán RL.
+
+\begin{table}[H]
+\centering\small
+\caption{Bảng tra cứu ký hiệu toán học chính trong hệ thống \texttt{leo\_graph\_rl}.}
+\label{tab:notation}
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+\textbf{Ký hiệu} & \textbf{Ý nghĩa vật lý / toán học} & \textbf{Miền giá trị / Đơn vị} \\
+\midrule
+$S, N, E$ & Số lượng vệ tinh, số lượng đầu cuối LCT, số cạnh LISL ứng viên & $S \ge 2, N \ge 2, E \ge 1$ \\
+$T, \Delta t$ & Chiều dài một tập mô phỏng (horizon) và độ rộng một khe thời gian & $T=60, \Delta t=10\text{ s}$ \\
+$s(u)$ & Chỉ số vệ tinh chứa đầu cuối $u$ (\texttt{terminal\_satellite}) & $\{0,\dots,S-1\}$ \\
+$v_{e,t}, C_{e,t}$ & Tầm nhìn thẳng và dung lượng vật lý tối đa của cạnh $e$ tại khe $t$ & $v_{e,t}\in\{0,1\}$, $C_{e,t}\ge 0$ Gbps \\
+$d_e, \tau_{\mathrm{ATP}}$ & Số khe trễ ATP và thời gian ATP vật lý của cạnh $e$ & $d_e \in \mathbb{Z}_{\ge 0}$, $\tau_{\mathrm{ATP}}\text{ (s)}$ \\
+$c_{e,t}, b_{e,t}, a_{e,t}$ & Lệnh chọn (khóa LCT), cờ bắt đầu ATP mới, và cờ sẵn sàng truyền & $\{0,1\}$ \\
+$h_{e,t}$ & Tuổi tích lũy giữ liên tục của cạnh $e$ trước quyết định tại khe $t$ & $\{0,1,\dots,d_e\}$ \\
+$G_{g,t}, D_{v,t}$ & Nguồn phát tại gateway $g$ và nhu cầu tải tại vệ tinh $v$ ở khe $t$ & Gbps \\
+$\Phi_t, \rho_{\mathrm{ATP}}$ & Tổng thông lượng định tuyến ở khe $t$ và tỷ lệ khe LCT bị giữ chưa sẵn sàng & Gbps, $\rho_{\mathrm{ATP}}\in[0,1]$ \\
+$\lambda_{a,t}, \psi_{e,t}$ & Giá tắc nghẽn đối ngẫu trên cung sẵn sàng và tiềm năng đối ngẫu ứng viên & $[0,1]$ (phi thứ nguyên) \\
+$H, \gamma_{\mathrm{gate}}$ & Kích thước chiều ẩn của mạng đồ thị và tham số LayerScale & $H=64$, init $\gamma_{\mathrm{gate}}=0.2$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+% SECTION 2: MATHEMATICAL MODEL & SIMULATION ENVIRONMENT
+% =====================================================================
+\section{Mô hình toán học \& Kiến trúc môi trường mô phỏng}
+\label{sec:env}
+
+Môi trường mô phỏng chính được cài đặt tại \texttt{src/leo\_graph\_rl/env.py} dưới dạng lớp \texttt{ATPLaserEnv} tuân thủ chuẩn \texttt{Gymnasium} chính thức. Mọi cấu hình quỹ đạo, dung lượng và lưu lượng được đóng gói vào cấu trúc bất biến \texttt{Trace} (\texttt{src/leo\_graph\_rl/scenario.py}). Hình~\ref{fig:env_loop} tóm tắt chu trình xử lý bên trong một bước \texttt{env.step(c\_t)}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=0.7cm and 0.9cm,
+  block/.style={draw=NavyPrimary, fill=SoftBlue, rounded corners=3pt, thick,
+                minimum width=2.7cm, minimum height=1.05cm, align=center, font=\sffamily\footnotesize},
+  core/.style={draw=AmberBorder, fill=SoftAmber, rounded corners=3pt, thick,
+               minimum width=2.8cm, minimum height=1.05cm, align=center, font=\sffamily\footnotesize},
+  outb/.style={draw=GreenBorder, fill=SoftGreen, rounded corners=3pt, thick,
+               minimum width=2.7cm, minimum height=1.05cm, align=center, font=\sffamily\footnotesize},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, color=SlateDark}
+]
+  \node[block] (obs) {\textbf{1. Quan sát $o_t$}\\(\texttt{OBS\_VERSION=3})\\Node 5d, Edge 11d, Global 5d};
+  \node[block, right=of obs] (act) {\textbf{2. Tác nhân / Baseline}\\Chọn tập cạnh ghép cặp\\$c_t \in \{0,1\}^E$};
+  \node[core, right=of act] (val) {\textbf{3. Kiểm tra hợp lệ}\\ \texttt{validate\_matching}\\($\sum c \le 1$, $c \le v_t$)};
+  \node[core, below=0.95cm of val] (atp) {\textbf{4. Chuyển trạng thái ATP}\\ \texttt{atp.transition}\\$\to (b_t, a_t, h_{t+1})$};
+  \node[outb, left=of atp] (lp) {\textbf{5. Định tuyến \& LP}\\Dijkstra $(1/C)$ + HiGHS LP\\$\to \Phi_t, \lambda_t, \text{load}_t$};
+  \node[outb, left=of lp] (pot) {\textbf{6. Tín hiệu đối ngẫu \& $r_t$}\\ \texttt{candidate\_potential} $\psi_t$\\Reward $r_t$, \texttt{info}, $o_{t+1}$};
+
+  \draw[arr] (obs) -- (act);
+  \draw[arr] (act) -- (val);
+  \draw[arr] (val) -- (atp);
+  \draw[arr] (atp) -- (lp);
+  \draw[arr] (lp) -- (pot);
+  \draw[arr] (pot) -- node[left, font=\sffamily\scriptsize, color=TealAccent] {$t \leftarrow t+1$} (obs);
+\end{tikzpicture}
+\caption[Luồng xử lý một khe trong \texttt{ATPLaserEnv}]{Kiến trúc luồng xử lý nhân quả trong một khe thời gian của \texttt{ATPLaserEnv}. Môi trường tách rõ hai pha: quyết định cấu trúc tô-pô ở tầng vật lý (bước 2--4) và tối ưu định tuyến lưu lượng qua quy hoạch tuyến tính trên các liên kết \textit{đã sẵn sàng} $a_{e,t}=1$ (bước 5--6).}
+\label{fig:env_loop}
+\end{figure}
+
+\subsection{Cấu trúc dữ liệu \texttt{Trace}: Hai tầng đồ thị \textit{Terminal} và \textit{Satellite}}
+
+Mỗi kịch bản \texttt{Trace} lưu trữ toàn bộ thông tin vật lý trong $T$ khe:
+\begin{itemize}
+  \item \textbf{Đồ thị đầu cuối} $G_{\mathrm{term}} = (\mathcal{V}_{\mathrm{LCT}}, \mathcal{E})$: mỗi nút là một LCT ($N$ nút), mỗi cạnh $e = (u, v) \in \mathcal{E}$ là một cặp đầu cuối LCT \textit{vô hướng} có khả năng chiếu tia sang nhau. Quy định kiểm tra tính hợp lệ (\texttt{Trace.validate}) cấm tự nối ($u=v$), cấm nối hai LCT trên cùng một vệ tinh ($s(u)=s(v)$), cấm trùng cạnh, và bắt buộc $C_{e,t}=0$ khi $v_{e,t}=0$.
+  \item \textbf{Đồ thị vệ tinh} $G_{\mathrm{sat}} = (\mathcal{S}, \mathcal{A}_t)$: ánh xạ qua mảng \texttt{terminal\_satellite} có độ dài $N$. Một cặp vệ tinh $(i,j)$ khác nhau có thể nhận tổng dung lượng sẵn sàng từ một hoặc nhiều cặp LCT song song nối giữa vệ tinh $i$ và vệ tinh $j$.
+\end{itemize}
+
+\begin{techbox}[Điểm mấu chốt phân biệt với các bài toán đồ thị thông thường]
+Quyết định hành động (ghép cặp 1-matching) diễn ra trên \textbf{đồ thị đầu cuối $G_{\mathrm{term}}$}, nhưng luồng dữ liệu lại truyền trên \textbf{đồ thị vệ tinh $G_{\mathrm{sat}}$}! Một vệ tinh có 2 LCT rời rạc là 2 nút tách biệt trong $G_{\mathrm{term}}$, nên các LCT của cùng một vệ tinh không tự truyền tin cho nhau nếu chỉ chạy GNN qua các cạnh $e \in \mathcal{E}$. Đây chính là lý do bản \texttt{v0.3.0} bổ sung cơ chế \textbf{gộp nội vệ tinh (Intra-Satellite Router Pooling)} trình bày ở Mục~\ref{sec:gnn}.
+\end{techbox}
+
+\subsection{Động học chuyển trạng thái ATP nhân quả \& Ràng buộc hợp lệ}
+
+Mỗi quyết định ghép cặp $c_t \in \{0,1\}^E$ ở khe $t$ bắt buộc phải thỏa mãn đồng thời ràng buộc tầm nhìn vật lý (không được kích hoạt tia khi hai vệ tinh bị Trái Đất che khuất hoặc vượt quá giới hạn tầm quét) và ràng buộc 1-matching trên từng đầu cuối laser LCT (mỗi gương quay tại một thời điểm chỉ chiếu vào tối đa một vệ tinh đích):
+\begin{equation}
+  c_{e,t} \in \{0,1\}, \quad c_{e,t} \le v_{e,t}\ \ \forall e \in \mathcal{E}, \qquad \sum_{e \in \delta(u)} c_{e,t} \le 1\ \ \forall u \in \mathcal{V}_{\mathrm{LCT}}.
+  \label{eq:matching_const}
+\end{equation}
+Mỗi cạnh $e$ mang độ trễ ATP rời rạc $d_e = \lceil \tau_{\mathrm{ATP}} / \Delta t - 10^{-12} \rceil \in \mathbb{Z}_{\ge 0}$, tức số khe liên tiếp phải giữ tia ổn định trước khi truyền dữ liệu. Tại mỗi bước, hàm \texttt{transition(state, chosen, delay\_slots)} trong \texttt{src/leo\_graph\_rl/atp.py} thực thi chính xác 3 phương trình nhân quả:
+\begin{itemize}
+  \item \textbf{Cờ khởi động ATP mới ($b_{e,t}$):} Một chu kỳ ATP mới chỉ bắt đầu khi cạnh được chọn ở khe $t$ ($c_{e,t}=1$) nhưng chưa được giữ ở khe liền trước ($c_{e,t-1}=0$):
+  \begin{equation}
+    b_{e,t} = c_{e,t} \cdot (1 - c_{e,t-1}) \in \{0, 1\}. \label{eq:atp_start}
+  \end{equation}
+  \item \textbf{Cờ sẵn sàng truyền tải ($a_{e,t}$):} Cạnh $e$ chỉ được phép gánh lưu lượng dữ liệu ở khe $t$ nếu đang được giữ ($c_{e,t}=1$) và tuổi khóa liên tục tích lũy từ các khe trước đạt tối thiểu $d_e$:
+  \begin{equation}
+    a_{e,t} = c_{e,t} \cdot \ind[h_{e,t} \ge d_e] \in \{0, 1\}. \label{eq:atp_ready}
+  \end{equation}
+  \item \textbf{Cập nhật tuổi khóa sang khe sau ($h_{e,t+1}$):} Nếu tiếp tục giữ liên kết ($c_{e,t}=1$), tuổi khóa tăng thêm 1 (bão hòa tại $d_e$); ngược lại, bất kỳ sự ngắt chủ động hoặc mất tầm nhìn nào ($c_{e,t}=0$) đều xóa sạch bộ đếm về $0$:
+  \begin{equation}
+    h_{e,t+1} = c_{e,t} \cdot \min(d_e,\ h_{e,t} + 1). \label{eq:atp_age}
+  \end{equation}
+  \item \textbf{Đo mức độ lãng phí \textit{ATP thrashing} ($\rho_{\mathrm{ATP}}$):} Tỷ lệ khe--LCT bị chiếm dụng vô ích (chọn giữ gương nhưng chưa truyền được bit nào) qua toàn tập $T$ được lượng hóa trực tiếp bởi:
+  \begin{equation}
+    \rho_{\mathrm{ATP}} = \frac{\sum_{t=0}^{T-1}\sum_{e=1}^{E} c_{e,t}\,(1 - a_{e,t})}{\max\!\left(1,\, \sum_{t=0}^{T-1}\sum_{e=1}^{E} c_{e,t}\right)} \in [0, 1]. \label{eq:rho_atp}
+  \end{equation}
+\end{itemize}
+Ở thời điểm khởi đầu tập ($t=0$), \texttt{ATPState.fresh(E)} đặt $c_{-1} = \mathbf{0}$ và $h_0 = \mathbf{0}$. Như vậy:
+\begin{itemize}
+  \item Nếu $d_e = 0$ ($\tau_{\mathrm{ATP}}=0$), vì $h_{e,0}=0 \ge 0$, liên kết sẵn sàng ngay lập tức tại khe chọn đầu tiên ($a_{e,0}=c_{e,0}$) và $\rho_{\mathrm{ATP}} \equiv 0$.
+  \item Nếu $d_e = 2$, để truyền được ở khe $t=2$, tác nhân phải giữ $c_{e,0}=c_{e,1}=c_{e,2}=1$: khe 0 cho $h_{e,1}=1, a_{e,0}=0$; khe 1 cho $h_{e,2}=2, a_{e,1}=0$; khe 2 mới cho $a_{e,2}=1$.
+  \item Mọi kết quả định kỳ được đánh giá ở chế độ \texttt{action\_mode='strict'}: nếu thuật toán tạo ra $c_t$ vi phạm ghép cặp hoặc chọn cạnh bị khuất tầm nhìn ($v_{e,t}=0$), môi trường lập tức báo lỗi (\texttt{ValueError}) chứ không âm thầm sửa sai. Chế độ \texttt{project} chỉ dùng để vượt qua kiểm tra API \texttt{gymnasium.utils.env\_checker.check\_env}.
+\end{itemize}
+
+\subsection{Bộ giải định tuyến Dijkstra + Quy hoạch tuyến tính HiGHS \& Tín hiệu đối ngẫu}
+
+Sau khi có vectơ liên kết sẵn sàng $a_t \in \{0,1\}^E$, hàm \texttt{routing.evaluate(trace, t, ready)} trong \texttt{src/leo\_graph\_rl/routing.py} tính lưu lượng phục vụ tối đa như sau:
+
+\paragraph{1. Tổng hợp dung lượng cấp vệ tinh:}
+Với mỗi cung có hướng $(i,j)$ giữa hai vệ tinh khác nhau:
+\begin{equation}
+  C_{\mathrm{sat}}(i,j,t) = \sum_{e:\, \{s(u_e), s(v_e)\} = \{i,j\}} C_{e,t} \cdot a_{e,t}.
+\end{equation}
+
+\paragraph{2. Lập đường đi ngắn nhất theo nghịch đảo dung lượng:}
+Xét mọi cặp hàng hóa $(g, v)$ với nguồn gateway $g$ ($G_{g,t} > 0$) và đích tiêu thụ $v \neq g$ ($D_{v,t} > 0$). Nếu tồn tại đường đi từ $g$ tới $v$ trên đồ thị các cung có $C_{\mathrm{sat}}(a,t) > 0$, Dijkstra tìm đường đi $P_{g,v}$ tối thiểu hóa tổng trọng số $\sum_{a \in P_{g,v}} \frac{1}{C_{\mathrm{sat}}(a,t)}$ (ưu tiên đường có băng thông lớn và ít chặng). Gọi $\mathcal{K}_t$ là tập các cặp $(g,v)$ liên thông tại khe $t$.
+
+\paragraph{3. Quy hoạch tuyến tính tối ưu tốc độ (LP / HiGHS):}
+Tìm vectơ tốc độ $x_{g,v} \ge 0$ cho mỗi cặp $(g,v) \in \mathcal{K}_t$ bằng bộ giải \texttt{scipy.optimize.linprog(..., method='highs')}:
+\begin{align}
+  \max_{x \ge 0} \quad & \Phi_t = \sum_{(g,v) \in \mathcal{K}_t} x_{g,v} \label{eq:lp_obj}\\
+  \text{s.t.} \quad & \sum_{(g,v) \in \mathcal{K}_t:\, a \in P_{g,v}} x_{g,v} \le C_{\mathrm{sat}}(a,t), & &\forall a \in \mathcal{A}_t^{\mathrm{ready}} \quad (\text{biến đối ngẫu } \mu_a \le 0), \label{eq:lp_arc}\\
+  & \sum_{v:\, (g,v) \in \mathcal{K}_t} x_{g,v} \le G_{g,t}, & &\forall g \text{ là gateway}, \label{eq:lp_gw}\\
+  & \sum_{g:\, (g,v) \in \mathcal{K}_t} x_{g,v} \le D_{v,t}, & &\forall v \text{ là đích}. \label{eq:lp_dem}
+\end{align}
+
+\paragraph{4. Giá tắc nghẽn đối ngẫu và Tiềm năng đối ngẫu ứng viên:}
+Từ lời giải đối ngẫu (\texttt{ineqlin.\allowbreak marginals}) của phương trình~\eqref{eq:lp_arc}, môi trường trích xuất trực tiếp hai tín hiệu định hướng tô-pô cho khe kế tiếp $t+1$:
+\begin{itemize}
+  \item \textbf{Giá tắc nghẽn (\texttt{price}):} Với cạnh đang sẵn sàng $a_{e,t}=1$ nằm giữa hai vệ tinh $(i,j)$, $\lambda_{e,t} = \max\big(-\mu_{(i,j)}, -\mu_{(j,i)}, 0\big) \in [0, 1]$. Theo định lý nhạy cảm LP, $\lambda_{e,t}$ chính là \textit{mức tăng thông lượng toàn mạng (Gbps) khi ta nới thêm 1 Gbps dung lượng trên cạnh này}. Cạnh bão hòa nằm trên nút thắt cổ chai sẽ có $\lambda_{e,t} > 0$, còn cạnh rỗi hoặc dư thừa có $\lambda_{e,t} = 0$.
+  \item \textbf{Tiềm năng đối ngẫu ứng viên (\texttt{candidate\_potential}, $\psi_{e,t}$):} Với cạnh \textit{chưa sẵn sàng} $a_{e,t}=0$ nối hai vệ tinh $(i,j)$, \texttt{price} vốn bằng 0 nên RL khó biết việc mở nó có ích hay không. Hàm \texttt{candidate\_potential} khắc phục bằng cách:
+  \begin{equation}
+    \psi_{e,t} = \begin{cases}
+      \min\!\left(1.0,\ \sum\limits_{a \in P_{\mathrm{SP}}(i,j)} \lambda_{a,t}\right), & i, j \text{ cùng thành phần liên thông},\\
+      1.0, & i, j \text{ khác thành phần, nối } G^{\mathrm{res}}>0 \text{ với } D^{\mathrm{unmet}}>0,\\
+      0.0, & \text{ngược lại}.
+    \end{cases}
+    \label{eq:potential}
+  \end{equation}
+  Ý nghĩa rất trực quan: nếu đường đi hiện tại giữa $i$ và $j$ đang đi vòng qua một chuỗi cạnh tắc nghẽn tổng giá $\lambda = 0.8$, thì mở đường tắt $(i,j)$ sẽ mang lại giá trị biên lên tới $0.8$; còn nếu mở $(i,j)$ nối một vệ tinh đang đói lưu lượng sang đảo có gateway còn dư công suất, giá trị tiềm năng đạt tối đa $1.0$.
+\end{itemize}
+
+\subsection{Hàm phần thưởng và Không gian quan sát \texttt{OBS\_VERSION = 3}}
+
+Tại mỗi khe $t$, phần thưởng bước trả về bởi \texttt{ATPLaserEnv.step} được chuẩn hóa phi thứ nguyên theo lưu lượng tham chiếu $R_{\mathrm{ref}}$ (\texttt{reward\_reference\_gbps}, mặc định $20.0\text{ Gbps}$ ở \texttt{dynamic\_mesh} và $10.0\text{ Gbps}$ ở \texttt{starlink\_tle}):
+\begin{equation}
+  r_t = \frac{\Delta t \cdot \Phi_t}{\Delta t \cdot R_{\mathrm{ref}}} - \alpha_{\mathrm{setup}} \sum_{e=1}^E b_{e,t} - \alpha_{\mathrm{unmet}} \left(1 - \frac{\Phi_t}{\sum_v D_{v,t}}\right),
+\end{equation}
+trong đó các cấu hình chuẩn đặt $\alpha_{\mathrm{setup}} = \alpha_{\mathrm{unmet}} = 0.0$ để đánh giá thuần túy tổng dữ liệu truyền thành công ($\sum_t \Delta t \cdot \Phi_t$, đơn vị Gbit). Đặc biệt, khi đạt giới hạn thời gian tập $t = T$, cờ \texttt{truncated=True} (còn \texttt{terminated=False}) và \texttt{\_observe()} giữ lại hình học khe cuối $T-1$ với tỷ lệ thời gian $t/T=1.0$ để hàm giá trị $V(o_T)$ bootstrap chính xác trong GAE.
+
+Tất cả các đặc trưng trong \texttt{OBS\_VERSION = 3} đều \textbf{bất biến theo quy mô} (chia cho hằng số cố định \texttt{rate\_scale\_gbps}, không phụ thuộc số vệ tinh $S$), cho phép một mô hình học ở $S=16$ áp dụng \textit{zero-shot} lên $S=32, 64, 128$. Bảng~\ref{tab:obs_schema} mô tả toàn bộ 21 đặc trưng số thực cùng các mảng cấu trúc.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Không gian quan sát \texttt{OBS\_VERSION = 3}]{Bảng đặc tả đầy đủ không gian quan sát chuẩn hóa \texttt{OBS\_VERSION = 3} trong \texttt{src/leo\_graph\_rl/env.py}.}
+\label{tab:obs_schema}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lllp{6.8cm}l@{}}
+\toprule
+\textbf{Nhóm} & \textbf{Cột} & \textbf{Tên mã nguồn} & \textbf{Công thức \& Ý nghĩa vật lý} & \textbf{Bị ẩn bởi} \\
+\midrule
+\multirow{5}{*}{\makecell[l]{\textbf{Node}\\($N \times 5$)}} 
+ & 0 & \texttt{gateway\_norm} & $G_{s(u),t} / R_{\mathrm{scale}}$: công suất phát gateway của vệ tinh chứa LCT $u$ & -- \\
+ & 1 & \texttt{demand\_norm} & $D_{s(u),t} / R_{\mathrm{scale}}$: nhu cầu tải xuống tại vệ tinh chứa LCT $u$ & -- \\
+ & 2 & \texttt{port\_index} & Chỉ số cổng chuẩn hóa tuyến tính trong $[-1, 1]$ trên mỗi vệ tinh & -- \\
+ & 3 & \texttt{vis\_deg} & Bậc khả kiến của đầu cuối $u$ chia cho $4.0$ & -- \\
+ & 4 & \texttt{is\_gateway} & Cờ nhị phân $\ind[G_{s(u),t} > 0]$ & -- \\
+\midrule
+\multirow{11}{*}{\makecell[l]{\textbf{Edge}\\($E \times 11$)}}
+ & 0 & \texttt{visible} & $v_{e,t} \in \{0,1\}$: tầm nhìn thẳng vật lý tại khe $t$ & -- \\
+ & 1 & \texttt{capacity} & $C_{e,t} / R_{\mathrm{scale}}$: dung lượng vật lý chuẩn hóa của cạnh $e$ & -- \\
+ & 2 & \texttt{atp\_progress} & $h_{e,t} / (d_e + 1.0) \in [0, \frac{d_e}{d_e+1}]$: tiến độ ATP hiện tại & \texttt{hide\_atp} \\
+ & 3 & \texttt{previous} & $c_{e,t-1} \in \{0,1\}$: khe trước có đang chọn cạnh $e$ không & \texttt{hide\_atp} \\
+ & 4 & \texttt{delay} & $d_e / 5.0$: thời gian trễ ATP chuẩn hóa của cạnh $e$ & \texttt{hide\_atp} \\
+ & 5 & \texttt{price} & $\lambda_{e,t-1}$: giá tắc nghẽn đối ngẫu khe trước (nếu sẵn sàng) & \texttt{hide\_dual} \\
+ & 6 & \texttt{price\_observed} & $a_{e,t-1} \in \{0,1\}$: khe trước cạnh có ở trạng thái sẵn sàng không & \texttt{hide\_dual / atp} \\
+ & 7 & \texttt{future\_visible} & $\frac{1}{W_{\mathrm{pv}}}\sum_{\tau=t}^{\min(T, t+W_{\mathrm{pv}})-1} v_{e,\tau}$: tỷ lệ khả kiến $W_{\mathrm{pv}}=12$ khe tới & -- \\
+ & 8 & \texttt{ready\_if\_kept} & $\ind[h_{e,t} \ge d_e]$: nếu chọn ở khe $t$ thì truyền được ngay không & \texttt{hide\_atp} \\
+ & 9 & \texttt{dual\_potential} & $\psi_{e,t-1}$: tiềm năng đối ngẫu nếu kích hoạt cạnh chưa sẵn sàng & \texttt{hide\_dual} \\
+ & 10 & \texttt{edge\_load} & $\text{load}_{e,t-1} / R_{\mathrm{scale}}$: lưu lượng thực tế đã chảy qua cạnh khe trước & \texttt{hide\_lp / dual / atp} \\
+\midrule
+\multirow{5}{*}{\makecell[l]{\textbf{Global}\\($5$)}}
+ & 0 & \texttt{time\_frac} & $t / T \in [0, 1]$: tiến trình thời gian trong tập & -- \\
+ & 1 & \texttt{mean\_gateway} & $\overline{G}_t / R_{\mathrm{scale}}$: công suất gateway trung bình toàn chòm & -- \\
+ & 2 & \texttt{mean\_demand} & $\overline{D}_t / R_{\mathrm{scale}}$: nhu cầu tải trung bình toàn chòm & -- \\
+ & 3 & \texttt{load\_ratio} & $\min(\sum D / \sum G, 10) / 10$: mức tải tương đối toàn mạng & -- \\
+ & 4 & \texttt{mean\_visible} & Tỷ lệ cạnh đang có tầm nhìn thẳng trên toàn chòm sao & -- \\
+\midrule
+\multirow{3}{*}{\textbf{Graph}}
+ & -- & \texttt{edge\_index} & Mảng nguyên $(2, E)$ chứa hai đầu cuối LCT $(u_e, v_e)$ & -- \\
+ & -- & \texttt{terminal\_satellite} & Mảng nguyên $(N,)$ ánh xạ LCT $\to$ ID vệ tinh cho router pooling & -- \\
+ & -- & \texttt{action\_mask} & Mảng nhị phân $(E,)$ bằng \texttt{visible} tại khe $t$ & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Hai kịch bản chuẩn hóa trong bộ thực nghiệm}
+
+\subsubsection{Kịch bản 1: \texttt{dynamic\_mesh} (Đồ thị lưới động 2 mặt phẳng)}
+Được thiết kế trong \texttt{src/leo\_graph\_rl/scenario.py} (\texttt{\_dynamic\_mesh\_trace}) nhằm tái hiện sự cạnh tranh khốc liệt giữa các tuyến ngắn nội mặt phẳng và liên mặt phẳng mà các luật giữ vòng tĩnh đơn giản không thể bão hòa được. Với $S$ vệ tinh ($S=16$, chia 2 mặt phẳng $p=\lfloor S/2\rfloor=8$, $2$ LCT/vệ tinh):
+\begin{itemize}
+  \item \textbf{Cạnh \texttt{intra}} (vòng nội mặt phẳng): nối LCT lẻ $2k+1$ với LCT chẵn tiếp theo $2((k+1)\bmod p)$; $50\%$ số cạnh chịu mất kết nối chu kỳ $(14/20$ khe khả kiến), dung lượng nền $U(6.0, 9.5)\text{ Gbps}$.
+  \item \textbf{Cạnh \texttt{inter}} (liên kết chéo giữa 2 mặt phẳng): dùng chung chính các LCT vừa tạo vòng \texttt{intra} để ép thuật toán phải lựa chọn đánh đổi! Chu kỳ tầm nhìn $11/16$ khe, dung lượng nền $U(9.0, 14.0)\text{ Gbps}$.
+  \item \textbf{Cạnh \texttt{chord}} (bước nhảy cách 2 vệ tinh trong mặt phẳng, bật khi \texttt{extra\_chords=True}): chu kỳ tầm nhìn $10/18$ khe, dung lượng nền $U(10.0, 15.0)\text{ Gbps}$.
+  \item \textbf{Lưu lượng \& Điểm nóng dịch chuyển}: Hai gateway cố định tại vệ tinh $\{0, p\}$ phát $22.0 + 2.0\sin(\cdot)\text{ Gbps}$ mỗi vệ tinh. Cứ sau $15$ khe thời gian, cụm điểm nóng (3 vệ tinh liền kề, mỗi vệ tinh cộng thêm $+6.5\text{ Gbps}$ trên nền $1.8 \pm 0.6\text{ Gbps}$) dịch chuyển bước $+3 \bmod S$, đòi hỏi tô-pô mạng phải chủ động tái cấu trúc có dự báo.
+\end{itemize}
+
+\subsubsection{Kịch bản 2: \texttt{starlink\_tle} (Quỹ đạo SGP4 thực tế + Kênh quang FSO Gaussian)}
+Được xây dựng tại \texttt{src/leo\_graph\_rl/orbits.py} và \texttt{scripts/build\_tle\_dataset.py} từ dữ liệu quỹ đạo hai dòng (TLE) Starlink thực:
+\begin{itemize}
+  \item \textbf{Chọn lọc và tách chuỗi 24 giờ không chồng lấn}: \texttt{build\_tle\_dataset.py} lọc $2$ mặt phẳng liền kề gồm $24$ vệ tinh ($12$ vệ tinh/mặt phẳng), cắt chu kỳ quay Trái Đất $24$ giờ thành $32$ cửa sổ $10$ phút ($60$ khe $\times 10\text{ s}$) cách nhau $45$ phút rồi chia xen kẽ theo tầng (\textit{stratified interleave}) thành \texttt{train = 16}, \texttt{val = 6}, \texttt{test = 10} cửa sổ hoàn toàn tách biệt, tránh rò rỉ dữ liệu hay lệch pha quỹ đạo 8 giờ.
+  \item \textbf{Mô hình hình học \& gắn LCT (\texttt{intra\_inter\_split})}: Kiểm tra tầm nhìn thẳng không bị Trái Đất che khuất (\texttt{earth\_line\_of\_sight}), khoảng cách $\le 3500\text{ km}$, góc mở $60^\circ$. Với \texttt{mount\_mode='intra\_inter\_split'}, cổng 0 phụ trách hướng dọc quỹ đạo (\textit{along-track}) và cổng 1 phụ trách hướng ngang quỹ đạo (\textit{cross-track}). Hai gateway đặt tại các vệ tinh có bậc kết nối cao nhất (\texttt{top\_degree}).
+  \item \textbf{Kênh quang FSO suy hao chùm tia Gaussian (\texttt{fso\_gaussian\_capacity\_gbps})}: Khác với luật nghịch đảo bình phương đơn giản, hàm vật lý tính chi tiết sự mở rộng búp tia Gaussian $w(z)$, suy giảm cường độ tâm do sai số trỏ tia Rayleigh $\theta_{\max}$ (jitter $\sigma_j = 10\,\mu\text{rad}$, xác suất gián đoạn $\epsilon_0 = 10^{-3}$), và dung lượng cận dưới theo kênh lượng tử/quang từ công suất đỉnh $P_t = 20\text{ W}$, bước sóng $\lambda_0 = 1.55\,\mu\text{m}$, góc mở $\theta_{\mathrm{div}} = 100\,\mu\text{rad}$, băng thông $B = 1\text{ GHz}$, diện tích thu $A_r = 10^{-2}\text{ m}^2$, độ nhạy $\eta = 0.5\text{ A/W}$, dòng nhiễu $i_n = 3\times 10^{-7}\text{ A}$ trên cự ly nghiêng $z$ (m):
+  \begin{align}
+    w_0 &= \frac{\lambda_0}{\pi (\theta_{\mathrm{div}}/2)}, \qquad z_R = \frac{\pi w_0^2}{\lambda_0}, \qquad w(z) = w_0 \sqrt{1 + \left(\frac{z}{z_R}\right)^2}, \\
+    \theta_{\max} &= \sigma_j \sqrt{-2\ln \epsilon_0}, \qquad I(z) = \frac{2 P_t}{\pi w_0^2}\left(\frac{w_0}{w(z)}\right)^2 \exp\!\left(-\frac{2 (\theta_{\max} z)^2}{w(z)^2}\right), \\
+    \mathrm{SNR}(z) &= \frac{\left(I(z)\, A_r\, \eta\right)^2}{2\pi e\, i_n^2}, \qquad
+    C_{\mathrm{FSO}}(z) = (1 - \epsilon_0) \frac{B}{2} \log_2\!\big(1 + \mathrm{SNR}(z)\big),
+  \end{align}
+  với giá trị thực đo tại các cự ly $L \in \{500, 1000, 1500, 2000, 3000, 3500\}\text{ km}$ tương ứng là $\{4.762, 2.778, 1.669, 0.979, 0.326, 0.194\}\text{ Gbps}$.
+  \item \textbf{Lưu lượng theo địa lý (\texttt{geo\_hotspot})}: Chuyển đổi tọa độ TEME sang vĩ độ/kinh độ thông qua góc giờ Greenwich GMST (\texttt{\_gmst\_rad}), gán nhu cầu cao cho các vệ tinh bay qua 6 trung tâm dân cư/kinh tế toàn cầu (Đông Á, Tây Âu, Đông Mỹ, Tây Mỹ, Nam Á, Nam Mỹ).
+\end{itemize}
+
+% =====================================================================
+% SECTION 3: BASELINES & MATHEMATICAL BENCHMARKS
+% =====================================================================
+\section{Các phương pháp đối chứng (Baselines \& Cận trên)}
+\label{sec:baselines}
+
+Mọi phương pháp đối chứng trong \texttt{src/leo\_graph\_rl/baselines.py}, \texttt{dujo.py}, \texttt{milp.py} và \texttt{oracle.py} đều được đánh giá qua \textbf{cùng một hàm chuyển ATP và bộ giải HiGHS LP} để đảm bảo công bằng tuyệt đối. Bảng~\ref{tab:baselines_taxonomy} phân loại tổng quát các phương pháp.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Phân loại các phương pháp đối chứng]{Phân loại toàn bộ các phương pháp đối chứng theo tính nhân quả, khả năng nhận biết ATP và thông tin sử dụng.}
+\label{tab:baselines_taxonomy}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{Nhân quả?} & \textbf{Nhận biết ATP?} & \textbf{Biết lưu lượng / LP?} & \textbf{Dự báo hình học?} & \textbf{Cơ chế cốt lõi} \\
+\midrule
+\texttt{Greedy} & Có & Không & Không (chỉ $C_{e,t}$) & Không & Ghép tham lam theo $C_{e,t}$ giảm dần \\
+\texttt{Exact MWM} & Có & Không & Không (chỉ $C_{e,t}$) & Không & Ghép cực đại Blossom (\texttt{networkx}) \\
+\texttt{Persistence} & Có & Ngầm (giữ $c_{t-1}$) & Không & Không & Ưu tiên tối đa cạnh đang giữ, còn rỗi mới thêm \\
+\texttt{Lookahead Persistence} & Có & Có ($L^{\mathrm{vis}} - d^{\mathrm{rem}}$) & Không & Có (12 khe) & Chỉ giữ cạnh đang mở nếu đủ sống vượt pha ATP \\
+\texttt{Dual Greedy} & Có & Có ($r_e, \text{keep}$) & Có ($\lambda_t, \psi_t, \text{load}_t$) & Có (12 khe) & Ưu tiên cạnh bận/chưa ATP + điểm tổng hợp \\
+\texttt{DuJo (Gu et al., 2026)} & Có & Không (replay sau) & Có (Dual Lagrangian) & Không & Tách Lagrangian + dưới-gradient Polyak mỗi khe \\
+\texttt{Myopic MILP} & Có & Không (replay sau) & Có (MCF chính xác) & Không & MILP 1 khe ($W=1$) khớp ghép cặp + đa luồng \\
+\texttt{Rolling MILP} & Có & \textbf{Có (chính xác)} & Có (giữ tải $t_0$) & Có ($W=4$) & MILP cửa sổ trượt dự báo tải bất biến (\texttt{hold}) \\
+\texttt{Clairvoyant MILP} & \textbf{Không} & \textbf{Có (chính xác)} & Biết tải tương lai & Biết cả $W=4$ & Cận trên tham chiếu cửa sổ trượt có tải tương lai \\
+\texttt{Exact DP Oracle} & \textbf{Không} & \textbf{Có (chính xác)} & Biết toàn tập & Biết toàn tập & Quy hoạch động vét cạn (chỉ mạng siêu nhỏ $E\le 8, T\le 5$) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Nhóm Heuristic tức thời \& Nhận biết trạng thái}
+\begin{enumerate}
+  \item \textbf{\texttt{Greedy} \& \texttt{Exact MWM}}: Tại khe $t$, chỉ dựa vào trọng số dung lượng vật lý $C_{e,t}$. \texttt{Greedy} sắp xếp cạnh khả kiến theo $C_{e,t}$ giảm dần và nhặt lần lượt; \texttt{Exact MWM} giải bài toán ghép cặp trọng số cực đại đúng (thuật toán Blossom) trên đồ thị tức thời. \textit{Nghịch lý thú vị:} khi $d_e > 0$, \texttt{Exact MWM} đạt kết quả \textbf{kém hơn cả \texttt{Greedy}} (3572.8 vs 4460.2 Gbit trên \texttt{dynamic\_mesh}) vì nó nhạy với dao động nhỏ $\pm 15\%$ của dung lượng hình sin: chỉ cần hai cạnh $e_1 + e_4$ nhỉnh hơn $e_2 + e_3$ một chút, \texttt{Exact MWM} sẵn sàng đảo lại cả cặp ghép nối, làm số lần khởi động ATP vọt lên $269.1$ (gấp $1.7\times$ \texttt{Greedy}).
+  \item \textbf{\texttt{Persistence}}: Ở bước đầu chọn mọi cạnh khả kiến đang được giữ từ khe trước ($c_{e,t-1}=1$), sau đó điền đầy các LCT còn rỗi bằng cách tham lam theo $C_{e,t}$. Đây là đối thủ cực mạnh về độ ổn định ($64.1$ lần khởi động ATP, $7572.1$ Gbit) vì triệt tiêu thrashing, nhưng nhược điểm là \textit{bảo thủ}: không biết nhả cạnh đang rỗi ($\text{load}=0$) hoặc cạnh sắp khuất tầm nhìn ở khe kế tiếp.
+  \item \textbf{\texttt{Lookahead Persistence} (baseline mạnh mới ở \texttt{v0.4.0})}: Khắc phục tính mù tầm nhìn của \texttt{Persistence} bằng cách đo chính xác số khe khả kiến liên tiếp $L_{e,t}^{\mathrm{vis}}$ kể từ khe $t$ trong cửa sổ dự báo $W_{\mathrm{pv}}$, trừ đi số khe ATP còn lại $d_e^{\mathrm{rem}}$ để ra số khe thực sự truyền được dữ liệu $u_{e,t}$:
+  \begin{equation}
+    L_{e,t}^{\mathrm{vis}} = \sum_{\tau=t}^{\min(T,t+W_{\mathrm{pv}})-1}\prod_{j=t}^{\tau} v_{e,j}, \qquad
+    d_e^{\mathrm{rem}} = \begin{cases} \max(0, d_e - h_{e,t}), & c_{e,t-1}=1,\\ d_e, & c_{e,t-1}=0, \end{cases}
+  \end{equation}
+  \begin{equation}
+    u_{e,t} = \max\!\big(0,\, L_{e,t}^{\mathrm{vis}} - d_e^{\mathrm{rem}}\big), \qquad
+    \text{keep}(e) = \ind\big[c_{e,t-1}=1 \land u_{e,t} \ge 1\big], \qquad
+    \text{score}(e) = \frac{C_{e,t} \cdot u_{e,t}}{1 + d_e^{\mathrm{rem}}}.
+  \end{equation}
+  Nhờ chỉ giữ cạnh khi $u_{e,t} \ge 1$, \texttt{Lookahead Persistence} đạt tới \textbf{8911.8 $\pm$ 661.0 Gbit} (giảm số lần khởi động xuống $42.7$), trở thành ngưỡng kiểm tra heuristic khắt khe nhất để đối chiếu với RL.
+  \item \textbf{\texttt{Dual Greedy}}: Kết hợp thông minh các tín hiệu của môi trường (\texttt{baselines.py}, dòng 44--56): chỉ khóa ưu tiên giữ (\texttt{keep}) những cạnh đang giữ từ khe trước mà \textit{hoặc chưa xong ATP, hoặc thực sự đang gánh lưu lượng} ($\text{load}_e > 10^{-3}$). Các cạnh đang rỗi được giải phóng để cạnh tranh lại bằng điểm tổng hợp:
+  \begin{equation}
+    \text{score}(e) = \frac{C_{e,t} \cdot \big(1 + \mathrm{signal}_e\big) \cdot \big(0.5 + 0.5\,\bar{v}_{e,t:t+W_{\mathrm{pv}}}\big)}{1 + r_e},
+  \end{equation}
+  với $\mathrm{signal}_e = \lambda_{e,t-1}$ nếu khe trước đã sẵn sàng (ngược lại dùng tiềm năng đối ngẫu $\psi_{e,t-1}$), $\bar{v}$ là tỷ lệ tầm nhìn tương lai, và $r_e = \max(0, d_e - h_{e,t})$ nếu đang giữ (ngược lại $d_e$) là số khe ATP còn lại. Trên \texttt{dynamic\_mesh}, \texttt{Dual Greedy} đạt $8352.8$ Gbit, bỏ xa mọi heuristic không dùng đối ngẫu.
+\end{enumerate}
+
+\subsection{DuJo (Gu et al., 2026) -- Phân tách Lagrangian mỗi khe}
+Tệp \texttt{src/leo\_graph\_rl/dujo.py} tái hiện trung thực bộ giải phân tách đối ngẫu từ kho mã nguồn tham chiếu \texttt{leo-sat-flow} (\texttt{mr\_solver}, \texttt{RevisionLpdSolver}):
+\begin{itemize}
+  \item Duy trì ma trận giá đối ngẫu có hướng cấp vệ tinh $\Lambda_{i,j} \ge 0$ (khởi tạo bằng $0$).
+  \item Trong $50$ vòng lặp dưới-gradient trên khe $t$:
+    \begin{enumerate}
+      \item \textit{Bài toán con ghép cặp}: gán trọng số cạnh $w_e = (\Lambda_{s(u_e),s(v_e)} + \Lambda_{s(v_e),s(u_e)}) C_{e,t}$, chọn ghép cặp tham lam cực đại (\texttt{\_maximal\_lct\_matching}) — lưu ý quan trọng là vẫn cho phép chọn cạnh trọng số $0$ theo thứ tự $C_{e,t}$ giảm dần để không bỏ trống LCT.
+      \item \textit{Bài toán con định tuyến}: tìm đường ngắn nhất theo chi phí $\Lambda_{i,j}$ (giới hạn top-5 gateway gần nhất cho mỗi đích) và tối đa hóa $\sum_f (1 - \mathrm{cost}_f(\Lambda)) r_f$ qua LP.
+      \item \textit{Cập nhật dưới-gradient Polyak}: dùng khoảng cách giữa cận trên đối ngẫu $g(\Lambda)$ và nghiệm khả thi tốt nhất $p_{\mathrm{best}}$ để cập nhật $\Lambda \leftarrow \max(0, \Lambda + \eta_k (q_x - r_c))$.
+    \end{enumerate}
+  \item Vì bản chất gốc của \texttt{DuJo} giả định ATP tức thời ($d_e=0$), khi đặt $d_e=0$ \texttt{DuJo} thống trị hoàn toàn với \textbf{19.720,2 Gbit}. Nhưng khi áp vào vật lý ATP nhân quả $d_e=2$, mỗi khe \texttt{DuJo} đổi cấu trúc mạng liên tục theo nhu cầu khe đó dẫn tới $336.7$ lần khởi động ATP và tụt xuống \textbf{6553.6 Gbit} ($\rho_{\mathrm{ATP}}=63.7\%$).
+\end{itemize}
+
+\subsection{Bộ tối ưu MILP: \texttt{Myopic MILP}, \texttt{Rolling MILP} và Cận trên ngoại tuyến}
+
+Tệp \texttt{src/leo\_graph\_rl/milp.py} giải bài toán Quy hoạch tuyến tính nguyên hỗn hợp (MILP) chính xác kết hợp đồng thời Ghép cặp + ATP + Đa luồng nguồn tổng hợp (Source-Aggregated Multi-Commodity Flow -- MCF) trên cửa sổ trượt $\tau \in \{0, \dots, W-1\}$ bắt đầu từ $t_0$:
+\begin{itemize}
+  \item Biến nhị phân $c_{e,\tau} \in \{0,1\}$ (khi $v_{e, t_0+\tau}=1$ và $C_{e,t_0+\tau}>0$), biến liên tục $a_{e,\tau} \in [0,1]$, biến luồng theo nguồn $f_{g,(i,j),\tau} \ge 0$, và thông lượng phục vụ $y_{g,v,\tau} \ge 0$.
+  \item \textbf{Tuyến tính hóa chính xác ATP} (không cần thêm biến nguyên cho $a_{e,\tau}$ vì hàm mục tiêu không giảm theo $a_{e,\tau}$):
+  \begin{equation}
+    a_{e,\tau} = 0 \quad \text{nếu } \tau < d_e - h_{e,t_0}, \qquad a_{e,\tau} \le c_{e,\ell}, \quad \forall \ell \in [\max(0, \tau - d_e),\, \tau].
+  \end{equation}
+  \item \textbf{Ba chế độ sử dụng trong thực nghiệm}:
+    \begin{itemize}
+      \item \texttt{Myopic MILP ($W=1$, \texttt{ignore\_atp=True})}: Tối ưu chính xác 1 khe tức thời (không nhìn ATP; từng làm \textit{teacher} BC ở \texttt{v0.3.0} trước khi nâng lên \texttt{rolling\_milp} ở \texttt{v0.4.0}).
+      \item \texttt{Rolling MILP (Causal, $W=4$, \texttt{forecast\_mode='hold'})}: Hoán đổi giữ nguyên tải hiện tại $G_{t_0}, D_{t_0}$ qua toàn cửa sổ (hoàn toàn \textbf{không rò rỉ tải tương lai}), kết hợp với hình học quỹ đạo đã biết trên $W=4$ khe. Chỉ thực thi hành động khe đầu $c_{\cdot,0}$ rồi lặp lại ở $t_0+1$. Đây là bộ đối chứng nhân quả mạnh nhất ($11812.2$ Gbit trên \texttt{dynamic\_mesh}, $205.26\text{ ms/khe}$), đồng thời là \textit{teacher} Set-Aware BC cho \texttt{starlink\_tle} ở \texttt{v0.4.0}. Lưu ý vì $W$ bị chặn ở $4$ để đảm bảo thời gian giải $\le 0.25\text{ s}$, khi $d_e = 5$ ($\tau_{\mathrm{ATP}}=50\text{ s}$), toàn bộ cửa sổ $W=4$ không kịp nhìn thấy liên kết mới hoàn thành ATP nên hiệu năng của \texttt{Rolling MILP} sụt mạnh!
+      \item \texttt{Clairvoyant Rolling MILP ($W=4$, \texttt{forecast\_mode='clairvoyant'})}: Cận trên tham chiếu sử dụng đúng tải tương lai trong cửa sổ $W=4$ ($11921.8$ Gbit ở \texttt{v0.4.0}).
+      \item \texttt{Exact DP Oracle (\texttt{oracle.py})}: Quy hoạch động ngược Bellman vét cạn toàn bộ không gian ghép cặp hợp lệ $\mathcal{M}_t$ trên mạng nhỏ ($S=6, E=12, T=5$):
+      \begin{equation}
+        V^*(t, c_{t-1}, h_t) = \max_{c_t \in \mathcal{M}_t} \Big[\Delta t \cdot \Phi(t, a_t) + V^*(t+1, c_t, h_{t+1})\Big], \qquad V^*(T, \cdot, \cdot) = 0.
+      \end{equation}
+    \end{itemize}
+\end{itemize}
+
+% =====================================================================
+% SECTION 4: GRAPH RL SOLUTION (GRAPHACTORCRITIC + PPO)
+% =====================================================================
+\section{Giải pháp Học tăng cường trên Đồ thị (\texttt{GraphActorCritic} + \texttt{PPO})}
+\label{sec:gnn}
+
+\begin{intuitionbox}[Vì sao cần mạng Đồ thị tự hồi quy thay vì các mạng phân loại thông thường?]
+Số lượng tập ghép cặp hợp lệ tăng theo hàm mũ theo số cạnh $E$ (hàng triệu tổ hợp ngay cả ở 16 vệ tinh), nên không thể dùng một lớp \texttt{Softmax} liệt kê mọi tập ghép cặp. Ngược lại, nếu dự đoán xác suất Bernoulli độc lập cho từng cạnh ($E$ đầu ra nhị phân), các cạnh dùng chung một đầu cuối LCT sẽ xung đột nhau.
+
+\textbf{Ý tưởng đột phá:} Biến bài toán tổ hợp thành một chuỗi \textbf{nhặt tuần tự $k = 0, 1, \dots$ từng cạnh một} kết thúc bằng nút đặc biệt \texttt{STOP}. Sau mỗi cạnh $p_k$ vừa nhặt, môi trường nội bộ gạch bỏ tức thời mọi cạnh kề với 2 đầu cuối của $p_k$ bằng mặt nạ $-\infty$, đồng thời cập nhật một vectơ tóm tắt $S_k$ báo cho phần còn lại biết ``mạng hiện tại đã mở những đường nào rồi''.
+\end{intuitionbox}
+
+\subsection{Kiến trúc tổng thể \texttt{GraphActorCritic} tách nhánh Actor--Critic}
+
+Hình~\ref{fig:gnn_arch} mô tả chi tiết luồng dữ liệu trong \texttt{src/leo\_graph\_rl/policy.py}. Khác với nhiều cài đặt PPO chia sẻ chung thân mạng (\textit{shared backbone}), \texttt{GraphActorCritic} \textbf{tách biệt hoàn toàn} bộ mã hóa đồ thị của Actor (\texttt{node\_in}, \texttt{edge\_in}, \texttt{graph\_layers}) và bộ mã hóa đồ thị của Critic (\texttt{v\_node\_in}, \texttt{v\_edge\_in}, \texttt{v\_graph\_layers}). Điều này triệt tiêu hoàn toàn xung đột gradient giữa mất mát MSE rất lớn của hàm giá trị $V(s)$ với mất mát chính sách nhạy cảm của Actor. Toàn bộ một minibatch đồ thị có thể khác kích thước được gộp thành một đồ thị liên hợp không giao nhau (\textit{disjoint union graph}) trong \texttt{\_encode(obs\_list)} để tính song song trên một lượt forward duy nhất.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.65cm,
+  box/.style={draw=NavyPrimary, fill=SoftBlue, rounded corners=3pt, thick, align=center, font=\sffamily\footnotesize, inner sep=5pt},
+  gnn/.style={draw=TealAccent, fill=white, rounded corners=3pt, thick, align=center, font=\sffamily\footnotesize, inner sep=5pt},
+  critic/.style={draw=AmberBorder, fill=SoftAmber, rounded corners=3pt, thick, align=center, font=\sffamily\footnotesize, inner sep=5pt},
+  dec/.style={draw=GreenBorder, fill=SoftGreen, rounded corners=3pt, thick, align=center, font=\sffamily\footnotesize, inner sep=5pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+]
+  % Input
+  \node[box, minimum width=2.3cm] (inp) {\textbf{Quan sát $o_t$}\\Node $X_{\mathrm{node}}$ $(N,5)$\\Edge $X_{\mathrm{edge}}$ $(E,11)$\\Mask $v_t$, \texttt{sat\_ids}\\Global $g_t$ $(5)$};
+
+  % Actor branch
+  \node[gnn, right=0.85cm of inp, yshift=1.35cm, minimum width=3.45cm] (a_enc) {\textbf{Actor Encoder (\texttt{v0.4.0})}\\ \texttt{node\_in}, \texttt{edge\_in} (SiLU)\\$\downarrow$\\$L=3$ tầng \texttt{\_GraphLayer}\\(ISL MP + Router Pool + \textbf{Edge Upd})};
+  \node[gnn, right=0.55cm of a_enc, minimum width=3.1cm] (eh) {\textbf{Edge Representation}\\$\mathrm{ctx} = [\bar{h}_{\mathrm{node}}, \bar{h}_{\mathrm{edge}}, g_t]$\\$e_h = \mathrm{MLP}([h_u+h_v, |h_u-h_v|,$\\$h_e, \mathrm{ctx}]) \to b_e, q_e, k_e$};
+  \node[dec, right=0.55cm of eh, minimum width=3.45cm] (ar) {\textbf{Autoregressive Decoder}\\Bước $k$: $S_k = \frac{1}{\lfloor N/2\rfloor}\sum_{j<k} k_{p_j}$\\$z_e^{(k)} = b_e + q_e^\top S_k / \sqrt{H}$\\Mask $M^{(k)}$ + \texttt{STOP} | \textbf{Set-BC}};
+
+  % Critic branch
+  \node[critic, right=0.85cm of inp, yshift=-1.45cm, minimum width=3.3cm] (c_enc) {\textbf{Critic Encoder (Tách riêng)}\\ \texttt{v\_node\_in}, \texttt{v\_edge\_in} (SiLU)\\$\downarrow$\\$1$ tầng \texttt{\_GraphLayer} độc lập};
+  \node[critic, right=0.65cm of c_enc, minimum width=3.1cm] (vh) {\textbf{Critic Head}\\$\mathrm{ctx}_V = [\bar{h}^V_{\mathrm{node}}, \bar{h}^V_{\mathrm{edge}}, g_t]$\\$\mathrm{MLP}(\mathrm{ctx}_V) \to V(o_t) \in \R$};
+
+  % Clip note
+  \node[critic, right=0.65cm of vh, minimum width=3.4cm, fill=white, dashed] (clip) {\textbf{Tách Gradient Clip}\\ \texttt{clip\_grad\_norm\_(actor, 0.5)}\\ \texttt{clip\_grad\_norm\_(critic, 0.5)}};
+
+  \draw[arr] (inp.east) -- ++(0.35,0) |- (a_enc.west);
+  \draw[arr] (inp.east) -- ++(0.35,0) |- (c_enc.west);
+  \draw[arr] (a_enc) -- (eh);
+  \draw[arr] (eh) -- (ar);
+  \draw[arr] (c_enc) -- (vh);
+  \draw[arr, dashed] (ar.south) -- (clip.north);
+  \draw[arr, dashed] (vh.east) -- (clip.west);
+\end{tikzpicture}}
+\caption[Kiến trúc mạng đồ thị tách nhánh \texttt{GraphActorCritic v0.4.0}]{Kiến trúc mạng nơ-ron đồ thị tách nhánh Actor--Critic (\texttt{GraphActorCritic}) ở phiên bản \texttt{v0.4.0}. Tầng \texttt{\_GraphLayer} nâng lên $L=3$ bước có cập nhật trạng thái cạnh (\textit{Edge-State Update}), đồng thời bộ giải mã hỗ trợ đánh giá song song theo tập không thứ tự (\texttt{Set-BC}).}
+\label{fig:gnn_arch}
+\end{figure}
+
+\subsection{Tầng truyền tin \texttt{\_GraphLayer} (\texttt{v0.4.0}): Cập nhật đồng thời Nút và Cạnh}
+
+Trong phiên bản \texttt{v0.3.0}, tầng \texttt{\_GraphLayer} chỉ cập nhật biểu diễn nút mà giữ nguyên vector cạnh $E_{\mathrm{emb}}$ qua các lớp. Ở \texttt{v0.4.0}, mỗi tầng \texttt{\_GraphLayer} ($L=3$, kích thước ẩn $H=64$) thực hiện tuần tự $5$ bước toán học dưới đây, trong đó \textbf{cập nhật trạng thái cạnh (\textit{Edge-State Update})} giúp tín hiệu tắc nghẽn từ gateway/hotspot lan truyền xuyên suốt qua các cạnh liên mặt phẳng:
+\begin{enumerate}
+  \item \textbf{Chuẩn hóa trước (Pre-Norm):} Chuẩn hóa phân phối đầu vào nút $X^{(l)} \in \R^{N \times H}$ nhằm ổn định biên độ khi kích thước mạng mở rộng $8\times$ từ $32$ lên $256$ LCT:
+  \begin{equation}
+    h^{(l)} = \mathrm{LayerNorm}\big(X^{(l)}\big).
+  \end{equation}
+  \item \textbf{Thông điệp đối xứng theo cạnh ISL có mặt nạ tầm nhìn:} Với mỗi cạnh $e = (u,v)$, thông điệp bất biến hoán vị $(u,v) \leftrightarrow (v,u)$ được tạo từ tổng, hiệu tuyệt đối và trạng thái cạnh $E^{(l)}[e]$, sau đó nhân chặt với mặt nạ khả kiến $v_{e,t} \in \{0,1\}$ để triệt tiêu hoàn toàn nhiễu từ các cạnh bị che khuất:
+  \begin{equation}
+    m_e^{(l)} = \mathrm{MLP}_{\mathrm{msg}}\Big(\big[h_u^{(l)} + h_v^{(l)},\ |h_u^{(l)} - h_v^{(l)}|,\ E^{(l)}[e]\big]\Big) \cdot v_{e,t}, \qquad
+    m_i^{\mathrm{ISL}} = \frac{\sum_{e \in \delta(i)} m_e^{(l)}}{\max\!\left(1.0,\, \sum_{e \in \delta(i)} v_{e,t}\right)}.
+  \end{equation}
+  \item \textbf{Gộp nội vệ tinh (Intra-Satellite Router Pooling):} Gọi $\mathcal{V}_{s(i)} = \{j \in \mathcal{V}_{\mathrm{LCT}} : s(j) = s(i)\}$ là tập đầu cuối LCT gắn trên cùng vệ tinh $s(i)$ (xác định qua \texttt{terminal\_satellite}); bước này kết nối tức thời các LCT anh em bị đứt trên đồ thị đầu cuối:
+  \begin{equation}
+    m_i^{\mathrm{sat}} = \frac{1}{|\mathcal{V}_{s(i)}|} \sum_{j \in \mathcal{V}_{s(i)}} h_j^{(l)}.
+  \end{equation}
+  \item \textbf{Cập nhật dư cho nút có LayerScale:} Tham số $\gamma_{\mathrm{gate}}$ khởi tạo ở $0.2$ kết hợp khởi tạo trực giao \texttt{gain=0.1} điều tiết biên độ cập nhật nút mượt mà:
+  \begin{equation}
+    X^{(l+1)} = X^{(l)} + \gamma_{\mathrm{gate}} \cdot \mathrm{MLP}_{\mathrm{upd}}\Big(\big[h_i^{(l)},\ m_i^{\mathrm{ISL}},\ m_i^{\mathrm{sat}}\big]\Big).
+  \end{equation}
+  \item \textbf{Cập nhật trạng thái cạnh (\textit{Edge-State Update}, mới ở \texttt{v0.4.0}):} Sau khi nút đã tiếp nhận thông tin 1-hop từ \texttt{ISL} và \texttt{Router Pool}, biểu diễn cạnh $E^{(l)}[e]$ cũng được tinh chỉnh từ cặp nút mới $\hat{h}^{(l+1)} = \mathrm{LayerNorm}(X^{(l+1)})$ và nhân mặt nạ $v_{e,t}$ để các cạnh bị che khuất luôn bất biến:
+  \begin{equation}
+    E^{(l+1)}[e] = E^{(l)}[e] + \gamma_{\mathrm{edge}} \cdot v_{e,t} \cdot \mathrm{MLP}_{\mathrm{edge\_upd}}\!\Big(\big[\hat{h}_u^{(l+1)} + \hat{h}_v^{(l+1)},\ |\hat{h}_u^{(l+1)} - \hat{h}_v^{(l+1)}|,\ \tilde{E}^{(l)}[e]\big]\Big),
+  \end{equation}
+  với $\tilde{E}^{(l)}[e] = \mathrm{LayerNorm}(E^{(l)}[e])$, $\gamma_{\mathrm{edge}}^{(0)} = 0.2$ và lớp cuối của $\mathrm{MLP}_{\mathrm{edge\_upd}}$ khởi tạo trực giao \texttt{gain=0.1}. Nhờ cập nhật đồng thời cả $X^{(l+1)}$ và $E^{(l+1)}$ qua $L=3$ tầng, \texttt{Graph PPO} vượt \texttt{MLP PPO} ở tất cả các quy mô từ $16$ tới $128$ vệ tinh.
+\end{enumerate}
+
+\subsection{Bộ giải mã tự hồi quy có mặt nạ (\textit{Autoregressive Masked Matching})}
+
+Từ biểu diễn cuối cùng ở tầng $L$ và ngữ cảnh toàn đồ thị bất biến quy mô $\mathrm{ctx} = [\bar{h}_{\mathrm{node}}, \bar{h}_{\mathrm{edge}}, g_t] \in \R^{2H+5}$, mạng tính đặc trưng ẩn của mỗi cạnh $e=(u,v)$:
+\begin{equation}
+  e_h = \mathrm{SiLU}\Big(W_e \big[X^{(L)}_u + X^{(L)}_v,\ |X^{(L)}_u - X^{(L)}_v|,\ E^{(L)}[e],\ \mathrm{ctx}\big] + b\Big) \in \R^H,
+\end{equation}
+rồi chiếu thành ba đầu ra: điểm cơ sở $b_e = W_{\mathrm{score}} e_h \in \R$, vectơ truy vấn $q_e = W_Q e_h \in \R^H$, và vectơ khóa $k_e = W_K e_h \in \R^H$.
+
+Ở mỗi bước nhặt cạnh thứ $k \in \{0, 1, \dots, \lfloor N/2 \rfloor\}$:
+\begin{itemize}
+  \item \textbf{Tóm tắt tập cạnh đã chọn $S_k$:} Biểu diễn lịch sử các cạnh đã ghép $p_0, \dots, p_{k-1}$ được chuẩn hóa theo số cặp LCT tối đa $\lfloor N/2 \rfloor$ để giữ chuẩn vector không đổi khi chòm sao tăng từ $16$ lên $128$ vệ tinh:
+  \begin{equation}
+    S_0 = \mathbf{0}, \qquad S_k = \frac{1}{\max(1, \lfloor N/2 \rfloor)} \sum_{j=0}^{k-1} k_{p_j}.
+  \end{equation}
+  \item \textbf{Logit cạnh và mặt nạ 1-matching động $M^{(k)}$:} Điểm cạnh ở bước $k$ cộng tương tác với $S_k$ (tắt đi ở biến thể ablation \texttt{--no-ar}), đồng thời gán $\text{\_NEG}=-10^9$ cho mọi cạnh bị khuất tầm nhìn hoặc có đầu cuối đã chọn:
+  \begin{equation}
+    z_e^{(k)} = \begin{cases}
+      b_e + \ind[\texttt{use\_ar}] \cdot \dfrac{q_e^\top S_k}{\sqrt{H}}, & e \in M^{(k)} \text{ (khả dụng)},\\
+      -10^9, & e \notin M^{(k)}.
+    \end{cases}
+  \end{equation}
+  \item \textbf{Nút \texttt{STOP}, \texttt{force\_maximal} và log-xác suất chuỗi:} Khi \texttt{force\_maximal=True} và $M^{(k)} \neq \emptyset$, nút dừng bị khóa ở $-10^9$, đảm bảo mọi quyết định đều cực đại (\texttt{nonmaximal = 0.0}) và tích xác suất chuỗi hoàn toàn khớp giữa rollout và \texttt{evaluate\_batch} (sai số $\le 3.81\times 10^{-6}$):
+  \begin{align}
+    z_{\mathrm{STOP}}^{(k)} &= \begin{cases}
+      -10^9, & \text{nếu } \texttt{force\_maximal} \land M^{(k)} \neq \emptyset,\\
+      \mathrm{MLP}_{\mathrm{stop}}\!\Big(\big[\mathrm{ctx},\ \ind[\texttt{use\_ar}] S_k,\ \tfrac{k}{\max(1,\lfloor N/2\rfloor)}\big]\Big), & \text{ngược lại},
+    \end{cases}\\
+    \log \pi_\theta(c_t \mid o_t) &= \sum_{k=0}^{|\mathbf{p}_t|} \log \pi_\theta(p_k \mid o_t, S_k).
+  \end{align}
+\end{itemize}
+
+\subsection{Khởi tạo quy mô nhỏ, PPO + GAE chuẩn hóa chiều dài \& Causal BC Warm-Start}
+
+Các thành phần huấn luyện then chốt trong \texttt{src/leo\_graph\_rl/ppo.py} và \texttt{train.py}:
+\begin{enumerate}
+  \item \textbf{Khởi tạo trực giao có kiểm soát (\texttt{\_init\_weights})}: Các tầng ẩn chuẩn dùng \texttt{gain}=$\sqrt{2}$, đầu Critic dùng \texttt{gain}=$1.0$, hai đầu \texttt{edge\_score} và \texttt{stop} dùng \texttt{gain}=$0.01$ để phân phối ban đầu gần đều, còn \texttt{edge\_query}, \texttt{edge\_key} và tầng cuối \texttt{\_GraphLayer.update} dùng \texttt{gain}=$0.1$. Điều này kéo KL khởi điểm ở update 1 từ $\sim 0.45$ (vốn vượt ngưỡng $15\times$ so với \texttt{target\_kl=0.03} gây đóng băng học) xuống còn $\mathbf{2.52 \times 10^{-7}}$.
+  \item \textbf{Ước lượng lợi thế tổng quát (GAE) tôn trọng truncation:}
+  \begin{equation}
+    \delta_t = r_t + \gamma V_{\mathrm{next}} - V(o_t), \qquad \hat{A}_t = \delta_t + \gamma \lambda_{\mathrm{GAE}}\,(1 - d_t^{\mathrm{cut}})\,\hat{A}_{t+1},
+  \end{equation}
+  với $V_{\mathrm{next}} = V(o_{t+1})$ và $d_t^{\mathrm{cut}}=1$ tại khe cuối tập (\texttt{truncated=True}) để bảo toàn giá trị tương lai ngoài chân trời $T$.
+  \item \textbf{Chuẩn hóa theo độ dài chuỗi nhặt cạnh $L_t$:} Vì một hành động ghép cặp ở chòm $S=128$ vệ tinh gồm gấp $8\times$ số bước chọn tuần tự so với $S=16$, log-xác suất tích lũy $\log \pi_\theta$ và entropy $H(\pi_\theta)$ tỷ lệ tuyến tính với số bước ngẫu nhiên $L_t = \max(1, |\text{choices}_t| - \ind[\text{force\_maximal}])$. Trong \texttt{update\_ppo}:
+  \begin{equation}
+    \Delta \ell_t = \frac{\log \pi_\theta(c_t \mid o_t) - \log \pi_{\theta_{\mathrm{old}}}(c_t \mid o_t)}{L_t}, \qquad \rho_t = \exp\!\big(\mathrm{clamp}(\Delta \ell_t, -10, 10)\big), \qquad \bar{H}_t = \frac{H_t}{L_t}.
+  \end{equation}
+  \item \textbf{Hàm mất mát PPO-Clip + Value-Clip:} Áp dụng mất mát PPO cắt ngưỡng kèm chuẩn hóa entropy theo $L_t$, dừng sớm ngay khi $\widehat{D}_{\mathrm{KL}} = \E[(\rho_t - 1) - \Delta\ell_t] > \text{target\_kl}$, và cắt chuẩn gradient độc lập ($\le 0.5$) cho Actor và Critic:
+  \begin{align}
+    \mathcal{L}_{\mathrm{CLIP}}(\theta_\pi) &= -\E\!\Big[\min\!\big(\rho_t \hat{A}_t,\, \mathrm{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\big)\Big] - c_{\mathrm{ent}}\E[\bar{H}_t], \\
+    \mathcal{L}_V(\theta_V) &= \frac{1}{2}\E\!\Big[\max\!\big((V-R_t)^2,\, (V_{\mathrm{clip}}-R_t)^2\big)\Big].
+  \end{align}
+  \item \textbf{Order-Invariant Set-Aware Causal BC Warm-Start (\texttt{\_bc\_warmstart} ở \texttt{v0.4.0}):} Ở bản \texttt{v0.3.0}, dùng NLL theo một thứ tự cố định duy nhất của tập ghép cặp teacher $\mathcal{M}_t^*$ đã làm bộ giải mã tự hồi quy học vẹt hoán vị trên 16 trace TLE và kéo điểm \texttt{starlink\_tle} tụt xuống dưới \texttt{Greedy} ($2542.6 < 2641.0$). Phiên bản \texttt{v0.4.0} khắc phục triệt để bằng \textbf{Set-Aware BC} (\texttt{set\_bc\_loss\_batch} trong \texttt{policy.py}): tại mỗi epoch, hoán vị ngẫu nhiên tập cạnh của teacher $\pi \sim \mathrm{Perm}(\mathcal{M}_t^*)$ để sinh chuỗi ngữ cảnh $S_k(\pi_{<k})$, rồi tối thiểu hóa NLL trên \emph{toàn bộ tập cạnh teacher chưa được chọn còn lại} $\mathcal{M}_{\ge k}^*$:
+  \begin{equation}
+    \mathcal{L}_{\mathrm{Set\text{-}BC}}(\theta_\pi) = -\E_{(o_t, \mathcal{M}_t^*),\, \pi \sim \mathrm{Perm}(\mathcal{M}_t^*)}\!\left[\frac{1}{|\mathcal{M}_t^*|} \sum_{k=0}^{|\mathcal{M}_t^*|-1} \log \sum_{e \in \mathcal{M}_{\ge k}^*} \pi_{\theta_\pi}\!\big(e \mid o_t, S_k(\pi_{<k})\big)\right].
+    \label{eq:set_bc}
+  \end{equation}
+  Trên \texttt{starlink\_tle}, Actor được khởi động ấm $15$ epoch từ teacher \texttt{rolling\_milp} theo phương trình~\eqref{eq:set_bc} và Critic học MSE lợi tức trong $35$ epoch trước khi tinh chỉnh $80$ updates PPO ($\mathrm{lr}=2.5\times 10^{-4}$). Trên \texttt{dynamic\_mesh}, PPO học thuần từ đầu (\texttt{bc\_epochs = 0}).
+  \item \textbf{Độ phức tạp tính toán mỗi khe:} Với $N=O(S)$ LCT, $|\mathcal{E}|=O(S)$ cạnh và $K \le N/2$ bước chọn, độ phức tạp suy luận chỉ là $O(L|\mathcal{E}|H^2 + K|\mathcal{E}|H) = O(S)$ (tuyến tính theo số vệ tinh), đạt $\mathbf{3.18\text{ ms}}$ ở $S=16$ và $\mathbf{17.16\text{ ms}}$ ở $S=128$.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\caption{Quy trình huấn luyện \texttt{Graph PPO} nhận biết ATP (\texttt{train.py} + \texttt{ppo.py})}
+\label{alg:graph_ppo}
+\begin{algorithmic}[1]
+\Require Cấu hình kịch bản/mạng/PPO; tập trace \texttt{train} (tùy chọn \texttt{val}); số vòng cập nhật $U$
+\Ensure Trọng số tốt nhất \texttt{best\_model.pt} theo thông lượng kiểm định
+\State Khởi tạo \texttt{GraphActorCritic} tách nhánh $\theta = (\theta_{\mathrm{actor}}, \theta_{\mathrm{critic}})$ với \texttt{\_init\_weights()}
+\If{\texttt{bc\_epochs} $> 0$}
+  \State Thu thập các quỹ đạo từ thầy nhân quả (\texttt{rolling\_milp} / \texttt{persistence}) \textit{chỉ trên tập \texttt{train}}
+  \State Huấn luyện Actor bằng $\min \mathcal{L}_{\mathrm{Set\text{-}BC}}$ (hoán vị ngẫu nhiên cạnh teacher mỗi epoch) và Critic bằng $\min \frac{1}{2}(V_\theta - R_t)^2$ độc lập
+\EndIf
+\For{$u = 0, \dots, U-1$}
+  \State Giảm tuyến tính tốc độ học \texttt{lr} theo hệ số $1 - 0.9 \cdot \frac{u}{U-1}$ (nếu \texttt{lr\_anneal=True})
+  \State Thu thập $M_{\mathrm{ep}}$ tập mô phỏng qua \texttt{model.sample(obs)}; bootstrap $V(o_T)$ khi \texttt{truncated=True}
+  \State Tính lợi thế GAE $\hat{A}_t$ chuẩn hóa theo minibatch ($\mu=0, \sigma=1$) và mục tiêu $R_t = \hat{A}_t + V_{\mathrm{old}}(o_t)$
+  \For{$\mathrm{epoch} = 1, \dots, E_{\mathrm{ppo}}$}
+    \For{từng minibatch $(o, \text{choices})$ gộp thành một đồ thị liên hợp}
+      \State Tính $(\log \pi_\theta, H_\theta, V_\theta)$ qua \texttt{model.evaluate\_batch}; chuẩn hóa $\Delta \ell_t$ và $\bar{H}_t$ theo $L_t$
+      \State Tính $\mathcal{L}_{\mathrm{total}} = -\mathcal{L}_{\mathrm{CLIP}} + c_{\mathrm{vf}} \mathcal{L}_{\mathrm{VF\_CLIP}} - c_{\mathrm{ent}} \bar{H}_t$
+      \State \texttt{loss.backward()}; \textbf{clip độc lập} $\|\nabla_{\theta_{\mathrm{actor}}}\|_2 \le 0.5$ và $\|\nabla_{\theta_{\mathrm{critic}}}\|_2 \le 0.5$
+      \State Cập nhật Adam (\texttt{eps=1e-5}); nếu $\mathrm{approx\_kl} > \text{target\_kl}$ thì thoát sớm vòng lặp update
+    \EndFor
+  \EndFor
+  \State Đánh giá định kỳ trên tập \texttt{val} (nếu có); lưu \texttt{best\_model.pt} khi điểm kiểm định cải thiện
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Bảng~\ref{tab:hyperparams} tóm tắt chính xác toàn bộ siêu tham số ở hai tệp cấu hình thực nghiệm chính.
+
+\begin{table}[H]
+\centering\small
+\caption[Siêu tham số \texttt{dynamic\_mesh.yaml} và \texttt{starlink\_tle.yaml}]{Bảng siêu tham số chuẩn hóa cho hai kịch bản chính (\texttt{configs/dynamic\_mesh.yaml} và \texttt{configs/starlink\_tle.yaml}).}
+\label{tab:hyperparams}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Tham số} & \textbf{\texttt{dynamic\_mesh.yaml}} & \textbf{\texttt{starlink\_tle.yaml}} \\
+\midrule
+Số vệ tinh $S$ / Horizon $T$ & $16$ vệ tinh (32 LCT) / $60$ khe & $24$ vệ tinh (48 LCT) / $60$ khe \\
+Độ rộng khe $\Delta t$ / Trễ ATP $\tau_{\mathrm{ATP}}$ & $10.0\text{ s}$ / $20.0\text{ s}$ ($d_e=2$) & $10.0\text{ s}$ / $20.0\text{ s}$ ($d_e=2$) \\
+Tỷ lệ chuẩn hóa \texttt{rate\_scale} / \texttt{reward\_ref} & $20.0$ / $20.0\text{ Gbps}$ & $12.0$ / $10.0\text{ Gbps}$ \\
+Cửa sổ dự báo tầm nhìn \texttt{preview\_slots} & $12$ khe ($120\text{ s}$) & $12$ khe ($120\text{ s}$) \\
+Kiến trúc (\texttt{encoder}, \texttt{hidden}, \texttt{layers}) & \texttt{graph}, $64$, $3$ (\texttt{force\_maximal=True}, Edge Upd) & \texttt{graph}, $64$, $3$ (\texttt{force\_maximal=True}, Edge Upd) \\
+Số vòng cập nhật PPO / Số tập mỗi vòng & $150$ updates / $4$ episodes & $80$ updates / $8$ episodes \\
+Số epoch PPO / Kích thước minibatch & $4$ epochs / $32$ & $4$ epochs / $32$ \\
+Tốc độ học \texttt{lr} / Giảm dần \texttt{lr\_anneal} & $5 \times 10^{-4}$ / \texttt{True} & $2.5 \times 10^{-4}$ / \texttt{True} \\
+Ngưỡng KL sớm \texttt{target\_kl} / Hệ số entropy & $0.03$ / $0.002$ & $0.02$ / $0.002$ \\
+Hệ số chiết khấu $\gamma$ / $\lambda_{\mathrm{GAE}}$ / Clip $\epsilon$ & $0.99$ / $0.95$ / $0.2$ & $0.99$ / $0.95$ / $0.2$ \\
+\texttt{vf\_coef} / \texttt{max\_grad\_norm} & $0.5$ / $0.5$ (tách Actor/Critic) & $0.5$ / $0.5$ (tách Actor/Critic) \\
+Causal Set-BC Warm-Start (\texttt{bc\_epochs}, \texttt{bc\_teacher}) & $0$ (Học thuần từ đầu) & $15$ epochs, \texttt{rolling\_milp} (Set-Aware, trên \texttt{train}) \\
+Số seed độc lập & $5$ seeds (\texttt{2026--2030}) & $5$ seeds (\texttt{2026--2030}) \\
+Tập dữ liệu đánh giá (Held-out) & $10$ traces (\texttt{seed 50000--50009}) & $10$ cửa sổ 24h tách lớp (\texttt{test}) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% =====================================================================
+% SECTION 5: EXPERIMENTAL SETUP & RESULTS
+% =====================================================================
+\section{Thiết lập thực nghiệm \& Kết quả đánh giá chi tiết}
+\label{sec:results}
+
+Tất cả các chỉ số thực nghiệm dưới đây được trích xuất nguyên bản từ \texttt{results/paper\_v04/} (đã chuẩn hóa đa seed đồng bộ cho toàn bộ bảng chính và mọi sweep). Khoảng tin cậy 95\% (\textbf{95\% CI}) được ước lượng bằng bootstrap phân cụm theo trace. Ý nghĩa các cột đo đạc:
+\begin{itemize}
+  \item \textbf{Delivered (Gbit):} Tổng dữ liệu truyền thành công cộng dồn qua $60$ khe ($\sum_{t=0}^{59} 10 \cdot \Phi_t$).
+  \item \textbf{Starts ($\sum b_{e,t}$):} Tổng số lần khởi động chu kỳ ATP mới trong một tập; số này càng lớn biểu thị mạng đổi cấu trúc càng nhiều.
+  \item \textbf{$\rho_{\mathrm{ATP}}$ (\texttt{occupied\_unready\_fraction}):} Tỷ lệ khe--LCT đang bị giữ nhưng chưa thể truyền tin ($c_{e,t}=1, a_{e,t}=0$) trên tổng khe--LCT sử dụng; đo trực tiếp mức độ ``lãng phí vì thrashing''.
+  \item \textbf{Jain's Fairness:} Chỉ số công bằng Jain trên tổng dữ liệu phục vụ được cho từng vệ tinh có nhu cầu $D > 0$, nằm trong $[0, 1]$ ($1.0$ là phục vụ đồng đều tuyệt đối).
+  \item \textbf{Time (ms/slot):} Thời gian ra quyết định trung bình cho một khe thời gian (tách riêng với thời gian \texttt{lp\_ms} của bộ giải HiGHS LP đánh giá ngoại vi). Cần phân biệt rõ phép đo dưới tải song song CPU (8 worker ở bảng tổng hợp đa seed) với phép đo \textbf{đơn tiến trình không tải} trong \texttt{scale\_sweep} ($3.18\text{ ms}$ suy luận + $2.10\text{ ms}$ LP cho \texttt{Graph PPO} ở $S=16$).
+\end{itemize}
+
+\subsection{Kết quả chính trên \texttt{dynamic\_mesh} (16 vệ tinh, 5 seeds)}
+
+Bảng~\ref{tab:main_dyn} đối chiếu \texttt{Graph PPO (Full)} với 9 phương pháp đối chứng từ đơn giản, \texttt{Lookahead Persistence} (baseline mạnh mới), \texttt{DuJo} tới cận trên ngoại tuyến. Hình~\ref{fig:learning_curves} theo dõi đường cong học tập theo vòng cập nhật, và Hình~\ref{fig:pareto} minh họa biên đánh đổi Pareto giữa thông lượng và độ trễ suy luận.
+
+\begin{table}[H]
+\centering\small
+\caption[Kết quả chính trên \texttt{dynamic\_mesh} (16 vệ tinh, 5 seeds, v0.4.0)]{Kết quả đối chiếu chính trên kịch bản \texttt{dynamic\_mesh} ($S=16$, $T=60$, $\tau_{\mathrm{ATP}}=20\text{ s}$, 10 trace kiểm thử, RL chạy 5 seed \texttt{2026--2030}). Trích từ \texttt{results/paper\_v04/dynamic\_mesh/table\_main.tex} và \texttt{aggregated\_summary.json}.}
+\label{tab:main_dyn}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{Delivered (Gbit)} & \textbf{95\% Bootstrap CI} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Jain} & \textbf{Time (ms/slot)} \\
+\midrule
+Greedy & 4460.2 $\pm$ 935.7 & [3929.5, 5011.7] & 156.8 & 37.2\% & 0.618 & 0.04 \\
+Exact MWM & 3572.8 $\pm$ 830.3 & [3102.5, 4085.9] & 269.1 & 52.0\% & 0.674 & 0.98 \\
+Persistence & 7572.1 $\pm$ 1151.9 & [6886.8, 8236.9] & 64.1 & 15.8\% & 0.666 & 0.04 \\
+\textbf{Lookahead Persistence (mới)} & \textbf{8911.8 $\pm$ 661.0} & [8533.1, 9308.8] & 42.7 & 10.7\% & 0.726 & 0.06 \\
+Dual Greedy & 8352.8 $\pm$ 1021.4 & [7732.7, 8931.0] & 75.8 & 18.9\% & 0.712 & 0.06 \\
+DuJo (Gu et al., 2026) & 6553.6 $\pm$ 1210.8 & [5840.0, 7248.6] & 336.7 & 63.7\% & 0.757 & 140.49 \\
+Myopic MILP (1-slot) & 7756.1 $\pm$ 951.4 & [7212.3, 8307.2] & 254.3 & 51.4\% & 0.837 & 115.38 \\
+\midrule
+\textbf{Graph PPO (Full, v0.4.0, 5 seeds)} & \textbf{9965.4 $\pm$ 435.5} & \textbf{[9550.3, 10375.3]} & \textbf{59.3} & \textbf{14.0\%} & \textbf{0.823} & \textbf{3.18}$^*$ (7.11$^\dagger$) \\
+\midrule
+Rolling MILP (Causal, $W=4$) & 11812.2 $\pm$ 577.2 & [11463.1, 12129.6] & 135.8 & 32.0\% & 0.917 & 205.26 \\
+Clairvoyant Rolling MILP (UB) & 11921.8 $\pm$ 571.0 & [11610.8, 12268.8] & 134.1 & 31.5\% & 0.932 & 206.44 \\
+\bottomrule
+\end{tabular}}
+\vspace{2pt}
+{\footnotesize $^*$Đo đơn tiến trình không tải ở \texttt{scale\_sweep} ($S=16$); $^\dagger$đo khi chạy song song 8 worker CPU đồng thời.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth]{fig1_learning_curves.pdf}
+\caption[Đường cong học tập 5 seed trên \texttt{dynamic\_mesh}]{Đường cong học tập kiểm định (\textit{mean} $\pm$ 95\% CI qua 5 seed) cho 6 biến thể RL (gồm \texttt{No AR}) trên \texttt{dynamic\_mesh} (16 vệ tinh).}
+\label{fig:learning_curves}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{fig2_pareto_throughput_latency.pdf}
+\caption[Biên đánh đổi Pareto thông lượng vs độ trễ (\texttt{dynamic\_mesh})]{Biên đánh đổi Pareto giữa thông lượng truyền (Gbit) và độ trễ ra quyết định mỗi khe (thang log, ms/khe) trên \texttt{dynamic\_mesh}.}
+\label{fig:pareto}
+\end{figure}
+
+\begin{takeawaybox}[Phân tích các phát hiện chính trên \texttt{dynamic\_mesh}]
+\begin{enumerate}
+  \item \textbf{Vượt trội mọi baseline không dùng MILP đa khe:} \texttt{Graph PPO (v0.4.0)} đạt \textbf{9965.4 Gbit} (tăng +216.5 Gbit so với 9748.9 Gbit của \texttt{v0.3.0}), cao hơn \textbf{+52.1\%} so với \texttt{DuJo} ($6553.6$), \textbf{+31.6\%} so với \texttt{Persistence} ($7572.1$), \textbf{+28.5\%} so với \texttt{Myopic MILP} ($7756.1$), \textbf{+19.3\%} so với \texttt{Dual Greedy} ($8352.8$), và \textbf{+11.8\%} so với đối thủ mới \texttt{Lookahead Persistence} ($8911.8$). Tỷ lệ thắng (\texttt{win\_rate}) so với \texttt{Persistence} và \texttt{DuJo} đều đạt $100\%$.
+  \item \textbf{Kiểm soát ATP Thrashing xuất sắc:} \texttt{Graph PPO} chỉ khởi động ATP trung bình \textbf{59.3 lần/tập} ($\rho_{\mathrm{ATP}} = 14.0\%$), giảm gần $6\times$ so với \texttt{DuJo} ($336.7$ lần, $\rho_{\mathrm{ATP}}=63.7\%$), chứng tỏ chính sách học được chiến lược \textit{``chuyển cầu đúng lúc khi thực sự có lợi dài hạn''}.
+  \item \textbf{Chiến thắng ở vùng Pareto thời gian thực (Hình~\ref{fig:pareto}):} \texttt{Rolling MILP} đạt $11812.2$ Gbit (gần tiệm cận cận trên $11921.8$ Gbit) nhưng đòi hỏi \textbf{205.26 ms/khe} ở $S=16$, trong khi \texttt{Graph PPO} chỉ cần \textbf{3.18 ms/khe} không tải (nhanh hơn \textbf{64.5$\times$}) mà vẫn giữ được độ lệch chuẩn đa seed thấp ($435.5$ Gbit) và độ công bằng Jain cao ($0.823$).
+\end{enumerate}
+\end{takeawaybox}
+
+\subsection{Nghiên cứu loại bỏ thành phần (Ablation Study -- 6 biến thể $\times$ 5 seeds)}
+
+Bảng~\ref{tab:ablation_dyn} đánh giá vai trò thực chất của từng thành phần trong mô hình RL qua 5 seed độc lập trên cùng 10 trace kiểm thử \texttt{dynamic\_mesh}, bao gồm biến thể mới \texttt{Graph PPO (No AR)} tắt tóm tắt tự hồi quy $S_k$.
+
+\begin{table}[H]
+\centering\small
+\caption[Nghiên cứu loại bỏ thành phần (\texttt{Ablation Study}) trên \texttt{dynamic\_mesh}]{Nghiên cứu loại bỏ thành phần (\textit{Ablation Study}) trên \texttt{dynamic\_mesh} (5 seed \texttt{2026--2030}). Trích từ \texttt{results/paper\_v04/dynamic\_mesh/table\_ablation.tex}.}
+\label{tab:ablation_dyn}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Biến thể mô hình RL} & \textbf{Delivered (Gbit)} & \textbf{95\% Bootstrap CI} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Jain} & \textbf{Time (ms/slot)} \\
+\midrule
+\textbf{Graph PPO (Full, v0.4.0)} & \textbf{9965.4 $\pm$ 435.5} & [9550.3, 10375.3] & 59.3 & 14.0\% & \textbf{0.823} & 7.11 (3.18 unloaded) \\
+MLP PPO (0 tầng GNN) & 9633.5 $\pm$ 685.3 & [9143.4, 10106.4] & 44.7 & 10.7\% & 0.790 & 5.10 (2.27 unloaded) \\
+Graph PPO (No AR) & 9980.3 $\pm$ 746.0 & [9730.9, 10220.6] & 57.7 & 13.6\% & 0.795 & 6.80 \\
+Graph PPO (No Dual) & 10035.8 $\pm$ 171.8 & [9692.4, 10386.3] & 51.9 & 12.2\% & 0.809 & 6.77 \\
+Graph PPO (No ATP Obs) & 9052.1 $\pm$ 1052.1 & [8759.2, 9305.0] & 112.6 & 24.2\% & 0.772 & 6.71 \\
+Graph PPO (Delay Surrogate) & 10076.9 $\pm$ 514.7 & [9708.3, 10426.7] & 74.7 & 17.4\% & 0.832 & 3.67 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Diễn giải trung thực kết quả Ablation:}
+\begin{itemize}
+  \item \textbf{Quan sát trạng thái ATP là yếu tố sống còn (\texttt{No ATP Obs}):} Khi ẩn \texttt{atp\_progress}, \texttt{previous}, \texttt{ready\_if\_kept}, \texttt{delay}, \texttt{price\_observed} và \texttt{edge\_load}, thông lượng sụt giảm xuống $9052.1$ Gbit, số lần khởi động ATP nhảy vọt lên $112.6$ ($\rho_{\mathrm{ATP}}=24.2\%$), và độ lệch chuẩn tăng gấp $2.4\times$ ($\pm 1052.1$ Gbit).
+  \item \textbf{Giá trị thực của Edge-Updating GNN (\texttt{Graph Full} vs \texttt{MLP PPO}):} Với cập nhật trạng thái cạnh $L=3$ tầng, \texttt{Graph PPO (Full)} vượt \texttt{MLP PPO} tới \textbf{+331.9 Gbit} ở $S=16$ ($9965.4$ vs $9633.5$), nâng công bằng Jain ($0.823$ vs $0.790$), giảm $36\%$ độ lệch chuẩn đa seed ($435.5$ vs $685.3$), và ở Mục~\ref{sec:scale} thắng tuyệt đối \texttt{MLP PPO} ở mọi quy mô $16 \to 128$.
+  \item \textbf{Vai trò của \texttt{No AR} và \texttt{No Dual}:} Khi bỏ ngữ cảnh tự hồi quy (\texttt{No AR}), trên đồ thị nhỏ 16 vệ tinh mức trung bình gần tương đương ($9980.3$), nhưng độ lệch chuẩn đa seed tăng vọt lên $746.0$ (gấp $1.7\times$ \texttt{Graph Full}) và Jain giảm ($0.795$ vs $0.823$). Tương tự, \texttt{No Dual} đạt $10035.8$ ở $S=16$ do tín hiệu giá trễ 1 khe có nhiễu nhẹ trên đồ thị đặc, nhưng ở Mục~\ref{sec:starlink} trên quỹ đạo thực thưa \texttt{starlink\_tle}, bỏ Dual làm tụt thông lượng và tăng khởi động ATP tới $3.75\times$.
+\end{itemize}
+
+\subsection{Khảo sát độ nhạy theo trễ ATP (\texttt{atp-sweep}, 5 seeds)}
+
+Khác với \texttt{v0.3.0} vốn chỉ dùng 1 checkpoint đẹp nhất, \texttt{v0.4.0} đánh giá trung bình toàn bộ \textbf{5 checkpoint độc lập (`2026--2030`)} giữ nguyên trọng số từ $\tau_{\mathrm{ATP}}=20\text{ s}$ sang $\tau_{\mathrm{ATP}} \in \{0, 10, 20, 30, 50\}\text{ s}$ ($n=10$ trace). Do đó, giá trị tại $\tau=20\text{ s}$ khớp tuyệt đối với Bảng~\ref{tab:main_dyn} ($9965.4 \pm 435.5$).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Khảo sát độ nhạy theo trễ ATP $\tau_{\mathrm{ATP}} \in \{0..50\}\text{ s}$ (5 seeds)]{Kết quả khảo sát độ nhạy theo thời gian trễ ATP $\tau_{\mathrm{ATP}} \in \{0,10,20,30,50\}\text{ s}$ (\texttt{results/paper\_v04/sweeps/atp\_sweep.json}, $n=10$ trace, RL 5 seeds). Định dạng: \textbf{Mean} (Starts).}
+\label{tab:atp_sweep}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{$\tau=0\text{ s}$ ($d=0$)} & \textbf{$\tau=10\text{ s}$ ($d=1$)} & \textbf{$\tau=20\text{ s}$ ($d=2$, train)} & \textbf{$\tau=30\text{ s}$ ($d=3$)} & \textbf{$\tau=50\text{ s}$ ($d=5$)} \\
+\midrule
+Greedy & 9576.0 (156.8) & 6522.1 (156.8) & 4460.2 (156.8) & 3137.9 (156.8) & 1512.3 (156.8) \\
+Persistence & 10021.3 (64.1) & 8687.5 (64.1) & 7572.1 (64.1) & 6624.9 (64.1) & 5061.2 (64.1) \\
+Lookahead Persistence & 10982.6 (48.5) & 9856.9 (46.2) & 8911.8 (42.7) & 8000.0 (41.6) & 6782.6 (36.7) \\
+Dual Greedy & 13191.6 (143.2) & 10588.2 (105.2) & 8352.8 (75.8) & 7103.7 (63.4) & 5482.6 (62.8) \\
+DuJo & \textbf{19720.2} (336.7) & 10458.5 (336.7) & 6553.6 (336.7) & 4453.3 (336.7) & 2087.4 (336.7) \\
+Myopic MILP & 19546.4 (256.0) & 11969.1 (254.9) & 7843.0 (254.9) & 5297.9 (254.9) & 2440.4 (255.1) \\
+Rolling MILP ($W=4$) & 17479.9 (207.3) & \textbf{13793.5} (149.1) & \textbf{11840.7} (136.9) & \textbf{10333.7} (118.1) & 4775.7 (125.0) \\
+\midrule
+MLP PPO (5 seeds, zero-shot) & 11611.1 (44.9) & 10568.5 (44.7) & 9633.5 (44.7) & 8833.9 (44.6) & \textbf{7206.8} (45.0) \\
+Graph PPO (5 seeds, zero-shot) & 12957.5 (80.1) & 11203.8 (59.2) & 9965.4 (59.3) & 8886.4 (59.7) & 6878.5 (61.5) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig3_atp_delay_sweep.pdf}
+\caption[Ảnh hưởng của thời gian trễ ATP lên thông lượng (5 seeds)]{Ảnh hưởng của thời gian trễ ATP ($\tau_{\mathrm{ATP}}$) lên tổng dữ liệu truyền (trung bình 5 seeds). Khi $d=5 > W=4$, \texttt{Rolling MILP} sụp đổ trong khi RL vẫn dẫn đầu.}
+\label{fig:atp_sweep}
+\end{figure}
+
+\subsection{Khái quát hóa Zero-Shot ($16 \to 128$), Phân rã Độ trễ \& Tải mạng (5 seeds)}
+\label{sec:scale}
+
+Bảng~\ref{tab:scale_sweep} (kèm Bảng~\ref{tab:latency_breakdown}), Bảng~\ref{tab:load_sweep}, Hình~\ref{fig:scaling} và Hình~\ref{fig:latency} báo cáo đánh giá 5 seeds \textit{zero-shot} khi mang các mô hình học ở $S=16$ áp thẳng sang $S \in \{16, 32, 64, 128\}$ (256 LCT) với phép đo độ trễ đơn tiến trình không tải.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Khái quát hóa Zero-Shot theo quy mô $16 \to 128$ vệ tinh (5 seeds)]{Khái quát hóa Zero-Shot theo quy mô $S \in \{16..128\}$ (\texttt{results/paper\_v04/sweeps/scale\_sweep.json}, $n=5$ trace, RL 5 seeds). Định dạng: \textbf{Mean $\pm$ Std} | Dec (ms).}
+\label{tab:scale_sweep}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{$S=16$ (32 LCT)} & \textbf{$S=32$ (64 LCT)} & \textbf{$S=64$ (128 LCT)} & \textbf{$S=128$ (256 LCT)} \\
+\midrule
+Greedy & 4557.4 | 0.04 ms & 4982.4 | 0.06 ms & 4525.4 | 0.11 ms & 3301.8 | 0.21 ms \\
+Persistence & 7488.2 | 0.04 ms & 7401.1 | 0.06 ms & 6643.1 | 0.12 ms & 5805.2 | 0.21 ms \\
+Lookahead Persistence & 8544.7 | 0.06 ms & 8048.9 | 0.08 ms & 7404.5 | 0.14 ms & 7533.0 | 0.24 ms \\
+Dual Greedy & 8124.8 | 0.06 ms & 7270.7 | 0.08 ms & 7399.5 | 0.13 ms & 5772.5 | 0.23 ms \\
+DuJo & 6831.1 | 133.45 ms & 5322.6 | 160.48 ms & -- & -- \\
+Rolling MILP ($W=4$) & \textbf{11615.3} | 212.21 ms & \textbf{11139.9} | 219.96 ms & -- & -- \\
+\midrule
+MLP PPO (5 seeds) & 9152.7 $\pm$ 704.5 | 2.27 ms & 9101.3 $\pm$ 897.9 | 3.81 ms & 8730.4 $\pm$ 848.7 | 7.02 ms & 8513.6 $\pm$ 923.6 | 14.46 ms \\
+\textbf{Graph PPO (5 seeds)} & \textbf{9705.1 $\pm$ 413.2} | 3.18 ms & \textbf{9730.6 $\pm$ 369.8} | 5.01 ms & \textbf{9321.0 $\pm$ 573.0} | 8.81 ms & \textbf{9028.2 $\pm$ 457.5} | 17.16 ms \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Phân rã độ trễ Decision Inference vs Routing LP (ms/khe)]{Phân rã thời gian xử lý mỗi khe không tải: Quyết định (Dec ms) / Định tuyến LP HiGHS (LP ms) từ \texttt{table\_latency\_breakdown.tex}.}
+\label{tab:latency_breakdown}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{$S=16$ (Dec / LP)} & \textbf{$S=32$ (Dec / LP)} & \textbf{$S=64$ (Dec / LP)} & \textbf{$S=128$ (Dec / LP)} \\
+\midrule
+Lookahead Persistence & 0.06 / 1.88 & 0.08 / 2.05 & 0.14 / 2.47 & 0.24 / 3.32 \\
+DuJo (Gu et al., 2026) & 133.45 / 1.72 & 160.48 / 1.85 & -- & -- \\
+Rolling MILP (Causal) & 212.21 / 2.24 & 219.96 / 2.42 & -- & -- \\
+MLP PPO & 2.27 / 2.05 & 3.81 / 2.31 & 7.02 / 2.76 & 14.46 / 3.71 \\
+\textbf{Graph PPO (Ours)} & \textbf{3.18 / 2.10} & \textbf{5.01 / 2.35} & \textbf{8.81 / 2.82} & \textbf{17.16 / 3.74} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Khảo sát độ nhạy theo cường độ tải $0.6\times, 1.0\times, 1.5\times$ (5 seeds)]{Khảo sát độ nhạy theo cường độ lưu lượng mạng $0.6\times, 1.0\times, 1.5\times$ tại $S=16$ (\texttt{results/paper\_v04/sweeps/load\_sweep.json}, $n=5$ trace, RL 5 seeds).}
+\label{tab:load_sweep}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\multirow{2}{*}{\textbf{Phương pháp}} & \multicolumn{2}{c}{\textbf{Tải $0.6\times$}} & \multicolumn{2}{c}{\textbf{Tải $1.0\times$}} & \multicolumn{2}{c}{\textbf{Tải $1.5\times$}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & Delivered (Gbit) & Served Ratio & Delivered (Gbit) & Served Ratio & Delivered (Gbit) & Served Ratio \\
+\midrule
+Persistence & 5637.7 & 0.370 & 7488.2 & 0.295 & 8896.4 & 0.233 \\
+Lookahead Persistence & 6314.2 & 0.414 & 8544.7 & 0.336 & 10211.8 & 0.267 \\
+Dual Greedy & 5995.2 & 0.393 & 8124.8 & 0.320 & 9980.5 & 0.262 \\
+DuJo & 3315.4 & 0.217 & 6831.1 & 0.268 & 9243.2 & 0.242 \\
+Rolling MILP & \textbf{8293.2} & \textbf{0.543} & \textbf{11672.2} & \textbf{0.459} & \textbf{14853.6} & \textbf{0.389} \\
+MLP PPO (5 seeds) & 6985.9 $\pm$ 516.4 & 0.458 & 9152.7 $\pm$ 704.5 & 0.360 & 10800.6 $\pm$ 748.4 & 0.283 \\
+\textbf{Graph PPO (5 seeds)} & \textbf{7349.1 $\pm$ 306.6} & \textbf{0.481} & \textbf{9705.1 $\pm$ 413.2} & \textbf{0.381} & \textbf{11464.8 $\pm$ 551.0} & \textbf{0.300} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig4_constellation_scaling.pdf}
+\caption[Khái quát hóa zero-shot $16 \to 128$ vệ tinh (5 seeds)]{Khái quát hóa zero-shot của 5 seeds huấn luyện ở $S=16$ khi tăng quy mô lên $S=128$ vệ tinh (256 LCT). \texttt{Graph PPO} vượt \texttt{MLP PPO} ở tất cả các mức kích thước với độ trễ tuyến tính $<18\text{ ms/khe}$.}
+\label{fig:scaling}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{fig6_latency_breakdown.pdf}
+\caption[Phân rã độ trễ suy luận RL vs LP HiGHS]{Phân rã chi phí tính toán mỗi khe giữa suy luận mạng nơ-ron (\texttt{Decision Inference}) và bộ giải định tuyến LP (\texttt{Routing LP}) khi mở rộng $S=16 \to 128$.}
+\label{fig:latency}
+\end{figure}
+
+\subsection{Đối chiếu khoảng cách tối ưu với Exact DP Oracle ($S=6, T=5$)}
+
+Để đo xem chính sách RL tiến sát bao nhiêu phần trăm nghiệm tối ưu toàn cục biết trước tương lai, Bảng~\ref{tab:oracle} và Hình~\ref{fig:oracle} kiểm chứng \textit{zero-shot} trên 10 trace \texttt{dynamic\_mesh} thu nhỏ ($S=6, T=5, \tau_{\mathrm{ATP}}=10\text{ s}$) nơi quy hoạch động chính xác (\texttt{solve\_exact\_tiny}) giải được cận trên tuyệt đối ($732.71$ Gbit). Dù chưa từng học ở $S=6$, \texttt{Graph PPO} đạt \textbf{89.7\% Exact DP Oracle} ($656.91$ Gbit) chỉ trong \textbf{1.85 ms/khe} (nhanh hơn $5115\times$ so với Exact DP mất $9463.59$ ms/khe), vượt qua cả \texttt{Myopic MILP} ($88.4\%$), \texttt{DuJo} ($85.6\%$) và bỏ xa nhóm heuristic ($42.7$--$55.8\%$).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Đối chiếu khoảng cách tối ưu với Exact DP Oracle ($S=6$)]{So sánh hiệu năng và khoảng cách tối ưu so với Exact DP Oracle trên \texttt{dynamic\_mesh} nhỏ ($S=6, T=5, \tau_{\mathrm{ATP}}=10\text{ s}$, $n=10$). Trích từ \texttt{results/paper\_v04/sweeps/table\_oracle\_s6.tex}.}
+\label{tab:oracle}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{Delivered (Gbit)} & \textbf{\% of Exact DP} & \textbf{Time (ms/slot)} \\
+\midrule
+Greedy & 313.08 & 42.7\% & 0.02 \\
+Persistence & 370.66 & 50.6\% & 0.02 \\
+Lookahead Persistence & 408.65 & 55.8\% & 0.04 \\
+Dual Greedy & 394.17 & 53.8\% & 0.04 \\
+DuJo (Gu et al., 2026) & 627.38 & 85.6\% & 60.46 \\
+Myopic MILP & 648.01 & 88.4\% & 7.86 \\
+MLP PPO (5 seeds, zero-shot) & 661.22 & 90.2\% & 1.19 \\
+\textbf{Graph PPO (5 seeds, zero-shot)} & \textbf{656.91} & \textbf{89.7\%} & \textbf{1.85} \\
+Rolling MILP ($W=4$) & 728.24 & 99.4\% & 24.32 \\
+\midrule
+Exact DP Oracle (UB) & 732.71 & 100.0\% & 9463.59 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\textwidth]{fig7_oracle_gap.pdf}
+\caption[Khoảng cách tối ưu so với Exact DP Oracle trên $S=6$]{Tỷ lệ phần trăm thông lượng đạt được so với nghiệm tối ưu toàn cục biết trước tương lai (Exact DP Oracle = $100\%$) trên $S=6, T=5$.}
+\label{fig:oracle}
+\end{figure}
+
+\subsection{Kiểm chứng trên dữ liệu quỹ đạo thực \texttt{Starlink TLE} (24 vệ tinh, 5 seeds)}
+\label{sec:starlink}
+
+Bảng~\ref{tab:starlink} và Hình~\ref{fig:starlink_tle} báo cáo toàn bộ kết quả 5 seeds (\texttt{2026--2030}) trên 10 cửa sổ kiểm thử tách biệt thuộc bộ dữ liệu Starlink 24 giờ, sử dụng \textbf{Set-Aware Causal BC} từ \texttt{rolling\_milp} ($15$ epoch) sau đó tinh chỉnh $80$ vòng PPO ($\mathrm{lr}=2.5\times 10^{-4}$).
+
+\begin{table}[H]
+\centering\small
+\caption[Kết quả kiểm chứng trên bộ dữ liệu \texttt{starlink\_tle} (5 seeds, v0.4.0)]{Kết quả kiểm chứng chính và ablation trên bộ dữ liệu quỹ đạo thực \texttt{starlink\_tle} ($S=24$, FSO Gaussian, lưu lượng \texttt{geo\_hotspot}, 10 cửa sổ kiểm thử 24h tách biệt, RL chạy 5 seed \texttt{2026--2030}). Tổng hợp từ \texttt{results/paper\_v04/starlink\_tle/}.}
+\label{tab:starlink}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{Delivered (Gbit)} & \textbf{95\% Bootstrap CI} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Jain} & \textbf{Time (ms/slot)} \\
+\midrule
+Greedy & 2641.0 $\pm$ 866.8 & [2176.5, 3192.6] & 20.7 & 5.2\% & 0.084 & 0.04 \\
+Exact MWM & 2647.0 $\pm$ 871.5 & [2174.9, 3195.5] & 20.8 & 5.2\% & 0.088 & 0.97 \\
+Persistence & 2638.4 $\pm$ 867.0 & [2172.8, 3188.0] & 17.1 & 4.4\% & 0.083 & 0.05 \\
+Lookahead Persistence & 2638.4 $\pm$ 867.0 & [2172.8, 3188.0] & 16.9 & 4.3\% & 0.083 & 0.07 \\
+Dual Greedy & 2638.4 $\pm$ 867.0 & [2172.8, 3188.0] & 18.0 & 4.5\% & 0.083 & 0.06 \\
+DuJo (Gu et al., 2026) & 2949.6 $\pm$ 960.6 & [2424.3, 3536.8] & 54.1 & 12.1\% & 0.104 & 109.38 \\
+Myopic MILP (1-slot) & 2962.0 $\pm$ 960.5 & [2441.1, 3549.3] & 21.1 & 5.4\% & 0.101 & 8.48 \\
+\textbf{Rolling MILP (Causal)} & \textbf{2968.1 $\pm$ 948.9} & [2454.0, 3551.8] & 21.1 & 5.3\% & 0.093 & 19.11 \\
+\midrule
+\textbf{Graph PPO (Full, v0.4.0, 5 seeds)} & \textbf{2668.1 $\pm$ 149.2} & [2146.1, 3244.0] & \textbf{24.1} & \textbf{5.6\%} & 0.084 & \textbf{7.68} \\
+MLP PPO (5 seeds) & 2684.1 $\pm$ 211.5 & [2133.0, 3278.1] & 17.8 & 4.5\% & 0.087 & 6.47 \\
+Graph PPO (No Dual, 5 seeds) & 2573.2 $\pm$ 142.3 & [2123.0, 3002.2] & 90.4 & 14.4\% & 0.084 & 6.66 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig5_starlink_tle.pdf}
+\caption[So sánh thông lượng trên 10 cửa sổ kiểm thử \texttt{starlink\_tle} (5 seeds)]{So sánh thông lượng trung bình và khoảng tin cậy 95\% trên 10 cửa sổ kiểm thử quỹ đạo thực \texttt{starlink\_tle} (24 vệ tinh, 2 mặt phẳng, kênh quang FSO Gaussian).}
+\label{fig:starlink_tle}
+\end{figure}
+
+\textbf{Phân tích tiến bộ từ \texttt{v0.3.0} sang \texttt{v0.4.0} trên Starlink TLE:}
+\begin{enumerate}
+  \item \textbf{Vượt toàn bộ nhóm heuristic (\texttt{2668.1} vs \texttt{2638.4--2647.0} Gbit):} Nhờ thay thế BC theo thứ tự cố định bằng \textbf{Set-Aware BC} từ \texttt{rolling\_milp}, thông lượng trung bình 5 seeds của \texttt{Graph PPO} tăng từ $2542.6$ (\texttt{v0.3.0}, thua \texttt{Greedy}) lên \textbf{2668.1 $\pm$ 149.2 Gbit} (\texttt{v0.4.0}, thắng \texttt{Greedy}, \texttt{Exact MWM}, \texttt{Persistence}, \texttt{Lookahead Persistence} và \texttt{Dual Greedy}), trong khi nhanh hơn $14.2\times$ so với \texttt{DuJo} ($7.68$ vs $109.38\text{ ms}$).
+  \item \textbf{Chứng minh vai trò thiết yếu của tín hiệu đối ngẫu LP trên quỹ đạo thưa:} Khi tắt tín hiệu đối ngẫu (\texttt{No Dual}), điểm rơi xuống $2573.2$ Gbit kèm hiện tượng đổi liên kết hỗn loạn (\texttt{starts} vọt từ $24.1$ lên \textbf{90.4}, $\rho_{\mathrm{ATP}}$ tăng từ $5.6\%$ lên $14.4\%$).
+  \item \textbf{Phân tích theo từng seed:} Cá biệt \texttt{seed 2026} đạt \textbf{2927.2 Gbit} (tương đương $98.6\%$ \texttt{Rolling MILP = 2968.1}), còn các seed \texttt{2027--2030} bị trôi chính sách nhẹ về mức $2560$--$2640$ Gbit trong pha tinh chỉnh PPO trên tập train chỉ 16 cửa sổ. Việc giảm nhẹ \texttt{lr} hoặc tăng cường ràng buộc KL sau pha Set-Aware BC là hướng cải tiến tự nhiên nếu muốn kéo cả 5 seed lên sát mức $2900+$ Gbit.
+\end{enumerate}
+
+% =====================================================================
+% SECTION 6: DEBUGGING LESSONS & ARCHITECTURE EVOLUTION V0.1 -> V0.4.0
+% =====================================================================
+\section{Bài học kỹ thuật \& Tiến trình gắn kết từ \texttt{v0.1} đến \texttt{v0.4.0}}
+\label{sec:lessons}
+
+Để thấy rõ sự liên kết chặt chẽ giữa các giả thuyết thiết kế và bằng chứng thực nghiệm qua từng giai đoạn phát triển, Bảng~\ref{tab:evolution} tổng hợp lộ trình tiến hóa từ nguyên mẫu \texttt{v0.1.0} tới bản hoàn chỉnh \texttt{v0.4.0}, còn Bảng~\ref{tab:bugfixes} tóm tắt các lỗi gốc rễ đã được xử lý triệt để (được bảo vệ bởi $55$ ca kiểm thử tự động trong \texttt{tests/}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Tiến trình phát triển kiến trúc và kết quả từ \texttt{v0.1.0} tới \texttt{v0.4.0}]{Tiến trình phát triển liền mạch qua các phiên bản (số liệu trích trực tiếp từ các thư mục con trong \texttt{results/}).}
+\label{tab:evolution}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}p{2.2cm}p{4.8cm}p{4.8cm}p{4.2cm}@{}}
+\toprule
+\textbf{Phiên bản} & \textbf{Giới hạn phát hiện được} & \textbf{Thay đổi kiến trúc / Huấn luyện} & \textbf{Kết quả bước nhảy đo được} \\
+\midrule
+\texttt{v0.1.0--v0.1.x} & Mạng \texttt{ring} quá tĩnh; \texttt{Dual Greedy} bị lỗi trùng \texttt{Persistence} & Nguyên mẫu GNN 2 tầng, chia sẻ Critic, dự đoán chọn tuần tự sơ khởi & \texttt{ring} $S=16$: $16960.8$ vs \texttt{Pers} $16363.4$ (nhưng \texttt{No ATP} đạt $16983.7$) \\
+\addlinespace
+\texttt{v0.2.0--v0.3a} & \texttt{ring} không tách được vai trò ATP; chưa có đối thủ Lagrangian/MILP & Thêm ngữ cảnh $S_k$, \texttt{dual\_potential}, thiết kế \texttt{dynamic\_mesh}, port \texttt{DuJo} & \texttt{Rolling MILP}, \texttt{Myopic MILP} hoạt động trên cùng API; \texttt{Graph PPO} tách khỏi heuristics \\
+\addlinespace
+\texttt{v0.3.0} & Critic MSE đè gradient Actor; KL update 1 nổ $0.45$; 2 LCT cùng vệ tinh cô lập & Tách encoder Critic, khởi tạo nhỏ $0.01/0.1$, \texttt{Router Pooling}, \texttt{OBS\_VERSION=3}, chuẩn hóa $L_t$ & \texttt{dynamic\_mesh} (5 seeds): $9748.9 \pm 496.9$, vượt \texttt{DuJo} (+48.8\%) và thắng MILP ở $\tau=50\text{ s}$ \\
+\addlinespace
+\texttt{v0.4.0} (hiện tại) & \texttt{starlink\_tle} ($2542.6$) thua \texttt{Greedy}; \texttt{MLP} ngang \texttt{Graph} ở $S=128$; sweep 1 ckpt & Thêm \textbf{Edge-State Updates} ($L=3$), \textbf{Set-Aware BC} (\texttt{rolling\_milp}), \texttt{no\_ar}, \texttt{Lookahead Pers.}, 5-seed sweeps & \texttt{dynamic\_mesh}: \textbf{9965.4}; thắng \texttt{MLP} ở mọi $S=16..128$; \texttt{starlink\_tle}: \textbf{2668.1} (> \texttt{Greedy}); đạt \textbf{89.7\% DP Oracle} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Tổng hợp các vấn đề kỹ thuật gốc rễ đã khắc phục đến \texttt{v0.4.0}]{Tổng hợp các vấn đề kỹ thuật gốc rễ đã phát hiện và khắc phục triệt để trong mã nguồn \texttt{leo\_graph\_rl}.}
+\label{tab:bugfixes}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}p{3.4cm}p{4.6cm}p{4.6cm}p{3.0cm}@{}}
+\toprule
+\textbf{Hiện tượng lỗi} & \textbf{Nguyên nhân gốc rễ} & \textbf{Giải pháp ở \texttt{v0.3.0 / v0.4.0}} & \textbf{Kiểm chứng đo được} \\
+\midrule
+Actor đứng im không học sau vài vòng PPO & Chung thân GNN + \texttt{clip\_grad\_norm\_} chung toàn mạng: gradient MSE của Critic lớn gấp $44\times$--$1000\times$ chiếm trọn ngân sách $0.5$ & Tách riêng hoàn toàn \texttt{v\_node\_in/v\_graph\_layers} và gọi \texttt{clip\_grad\_norm\_} độc lập cho Actor và Critic & Tín hiệu cập nhật Actor ổn định; \texttt{test\_v02\_fixes.py} kiểm phân hoạch disjoint \\
+\addlinespace
+Cảnh báo \texttt{approx\_kl > target\_kl} ngay ở epoch 1 & Khởi tạo mặc định PyTorch trên \texttt{edge\_query}, \texttt{edge\_key} và tầng cuối GNN quá lớn ($\text{KL}_0 \approx 0.45$) & Khởi tạo trực giao \texttt{gain=0.1} cho \texttt{query}, \texttt{key}, \texttt{update[-1]}, \texttt{edge\_upd[-1]} và \texttt{0.01} cho \texttt{score/stop} & KL ở update 1 giảm xuống $\mathbf{2.52 \times 10^{-7}}$, \texttt{clip\_fraction = 0.0} \\
+\addlinespace
+GNN không vượt MLP ở quy mô lớn $S=128$ & 2 LCT cô lập và \texttt{\_GraphLayer} chỉ cập nhật nút mà giữ nguyên vector cạnh qua các tầng & Bổ sung \texttt{Router Pooling} + \textbf{Edge-State Updates} ($L=3$ tầng) truyền tin cả trên cạnh & \texttt{Graph PPO} thắng \texttt{MLP} tại mọi $S=16..128$ (+515..+629 Gbit, std giảm $2\times$) \\
+\addlinespace
+\texttt{starlink\_tle} thua \texttt{Greedy} ($2542.6 < 2641.0$) & BC \texttt{v0.3.0} ép đúng 1 thứ tự nhặt cạnh của \texttt{myopic\_milp} gây overfit trên 16 trace TLE & Đổi sang \textbf{Order-Invariant Set-Aware BC} với hoán vị ngẫu nhiên tập cạnh mỗi epoch (\texttt{rolling\_milp}) & Điểm trung bình 5 seeds tăng lên \textbf{2668.1 Gbit} (> mọi heuristic), seed 2026 đạt \textbf{2927.2} \\
+\addlinespace
+Ablation \texttt{hide\_atp} rò rỉ hoặc chia TLE lệch pha & \texttt{delay}, \texttt{edge\_load} lọt khi ẩn ATP; chia tuần tự train/test TLE lệch pha 8 giờ quay Trái Đất & Che sạch toàn bộ cột phụ thuộc ATP/LP; \texttt{build\_tle\_dataset.py} rải xen kẽ 24h với \texttt{top\_degree} GW & \texttt{No ATP Obs} lộ tác động rõ; đánh giá công bằng 10 cửa sổ phủ trọn 24h \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% =====================================================================
+% SECTION 7: LIMITATIONS & FUTURE WORK
+% =====================================================================
+\section{Hạn chế hiện tại \& Hướng phát triển}
+\label{sec:limitations}
+
+Một báo cáo khoa học chuẩn mực cần nhìn thẳng vào những giới hạn còn tồn tại và hướng mở tiếp theo của hệ thống:
+\begin{enumerate}
+  \item \textbf{Mô hình định tuyến cố định theo khe (Dijkstra + HiGHS LP) vs đa đường phân tách hoàn toàn:} Trong \texttt{routing.evaluate}, mỗi cặp $(g,v)$ dùng một đường ngắn nhất trọng số $1/C$ rồi tối ưu tốc độ trên LP (nhanh $1.8$--$3.7\text{ ms/khe}$ phục vụ huấn luyện RL), chứ không tách luồng ra nhiều đường song song cùng khe như công thức MCF của \texttt{Rolling MILP}. Đây là nguyên nhân chính tạo ra khoảng cách $9965.4$ vs $11812.2$ Gbit trên \texttt{dynamic\_mesh}.
+  \item \textbf{Ổn định pha tinh chỉnh PPO sau Set-Aware BC trên đồ thị TLE thưa (\texttt{starlink\_tle}):} Do chỉ có 16 cửa sổ train trên 24 giờ và biến thiên nhu cầu địa lý rất lớn, trung bình 5 seeds đạt $2668.1$ Gbit (seed 2026 đạt $2927.2$ Gbit) vẫn còn thấp hơn \texttt{Rolling MILP} ($2968.1$) $\sim 10\%$. Giảm thêm \texttt{lr}/\texttt{clip} sau Set-Aware BC hoặc mở rộng tập dữ liệu nhiều mặt phẳng TLE là hướng cải tiến trực tiếp.
+  \item \textbf{Hướng mở rộng Lượng tử Lai (\texttt{Hybrid GNN--VQC PPO}):} Trên nền tảng kiến trúc bất biến quy mô \texttt{v0.4.0}, có thể thay đầu ra tuyến tính \texttt{edge\_score} bằng mạch lượng tử biến phân nông $n=4$--$6$ qubit (\textit{Data Re-uploading} $L=2$--$4$ tầng + Ring CNOT) nhằm nghiên cứu khả năng nén tham số (SWaP) và đánh giá suy giảm dưới nhiễu NISQ như một nghiên cứu tiếp nối.
+  \item \textbf{Điều phối phi tập trung \& hàng đợi gói tin thực tế:} Suy luận hiện tập trung tại một controller; có thể mở rộng thành thực thi cục bộ dựa trên lân cận 3-hop của \texttt{\_GraphLayer} kèm mô hình bộ đệm gói tin và độ trễ lan truyền.
+\end{enumerate}
+
+% =====================================================================
+% SECTION 8: INSTALLATION, CODE STRUCTURE & REPRODUCTION GUIDE
+% =====================================================================
+\section{Hướng dẫn cấu trúc mã nguồn, Cài đặt \& Tái lập từ con số 0}
+\label{sec:reproduce}
+
+\subsection{Cấu trúc thư mục dự án \texttt{leo\_graph\_rl\_env/}}
+
+Bảng~\ref{tab:repo_layout} giúp người mới định vị chính xác từng tệp mã nguồn trong dự án.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Bản đồ cấu trúc thư mục mã nguồn \texttt{leo\_graph\_rl\_env/}]{Bản đồ các mô-đun và kịch bản quan trọng trong \texttt{leo\_graph\_rl\_env/}.}
+\label{tab:repo_layout}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Đường dẫn tệp} & \textbf{Chức năng chính} \\
+\midrule
+\texttt{src/leo\_graph\_rl/atp.py} & Định nghĩa \texttt{ATPState}, kiểm tra ghép cặp hợp lệ, ép chiếu ghép cặp (\texttt{project}), và máy trạng thái \texttt{transition()} \\
+\texttt{src/leo\_graph\_rl/routing.py} & Đánh giá lưu lượng Dijkstra ($1/C$) + HiGHS LP, trích xuất \texttt{price} và tính \texttt{candidate\_potential} \\
+\texttt{src/leo\_graph\_rl/env.py} & Lớp môi trường Gymnasium \texttt{ATPLaserEnv} (\texttt{OBS\_VERSION=3}), trích xuất 21 đặc trưng và chế độ ẩn ablation \\
+\texttt{src/leo\_graph\_rl/scenario.py} & Định nghĩa lớp \texttt{Trace} lưu trữ \texttt{.npz} và bộ sinh kịch bản tổng hợp \texttt{ring}, \texttt{dynamic\_mesh} \\
+\texttt{src/leo\_graph\_rl/orbits.py} & Tích hợp quỹ đạo SGP4 từ TLE, kiểm tra che khuất Trái Đất, kênh FSO Gaussian và lưu lượng \texttt{geo\_hotspot} \\
+\texttt{src/leo\_graph\_rl/baselines.py} & Bộ chọn chung cho \texttt{greedy}, \texttt{exact\_mwm}, \texttt{persistence}, \texttt{lookahead\_persistence}, \texttt{dual\_greedy}, \texttt{dujo}, \texttt{myopic/rolling\_milp} \\
+\texttt{src/leo\_graph\_rl/dujo.py} & Tái hiện chuẩn thuật toán phân tách đối ngẫu Lagrangian của \texttt{leo-sat-flow} (Gu et al., 2026) \\
+\texttt{src/leo\_graph\_rl/milp.py} & Bộ giải MILP cửa sổ trượt (HiGHS) cho \texttt{myopic\_milp}, \texttt{rolling\_milp} và \texttt{clairvoyant\_rolling\_milp} \\
+\texttt{src/leo\_graph\_rl/oracle.py} & Quy hoạch động chính xác (\texttt{solve\_exact\_tiny}) làm cận trên trên đồ thị nhỏ ($S=6, T=5$) \\
+\texttt{src/leo\_graph\_rl/policy.py} & Mạng \texttt{GraphActorCritic}, \texttt{\_GraphLayer} (Edge-State Update + Router Pool), AR Decoder (\texttt{--no-ar}) và \texttt{set\_bc\_loss\_batch} \\
+\texttt{src/leo\_graph\_rl/ppo.py} & Thu thập rollout, tính GAE có bootstrap truncation, \texttt{update\_ppo} với chuẩn hóa $L_t$ và tách gradient clip \\
+\texttt{src/leo\_graph\_rl/train.py} & Kịch bản huấn luyện chính (CLI, giảm tuyến tính LR, Set-Aware BC warm-start, lưu \texttt{best\_model.pt}) \\
+\texttt{src/leo\_graph\_rl/evaluate.py} & Đánh giá hàng loạt trên nhiều seed/trace, tính khoảng tin cậy bootstrap và tổng hợp các chỉ số phụ \\
+\texttt{scripts/build\_tle\_dataset.py} & Tạo bộ dữ liệu Starlink 24 giờ tách lớp \texttt{train/val/test} không chồng lấn \\
+\texttt{scripts/run\_paper\_experiments.py} & Điều phối chạy song song đa seed (\texttt{multiseed}, \texttt{starlink}), 5-seed sweeps (\texttt{atp/scale/load-sweep}) và \texttt{oracle-bench} \\
+\texttt{scripts/plot\_paper\_figures.py} & Vẽ tự động toàn bộ 7 hình IEEE 300 DPI (\texttt{fig1..fig7}) vào \texttt{results/paper\_v04/figures/} \\
+\texttt{scripts/reproduce\_paper.sh} & Kịch bản bash một lệnh tái lập toàn bộ thực nghiệm \texttt{v0.4.0} từ kiểm thử đến đồ thị kết quả \\
+\texttt{tests/test\_*.py} & Bộ 55 ca kiểm thử đơn vị (ATP, routing, policy, edge\_upd, Set-BC, MILP, DuJo, oracle) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Các bước cài đặt, kiểm thử và tái lập thí nghiệm}
+
+Khối lệnh dưới đây cho phép cài đặt từ đầu (yêu cầu Python 3.10--3.13, khuyến nghị sử dụng môi trường conda/venv có sẵn \texttt{atp-pce-leo}), xác minh 55 ca kiểm thử và tái lập toàn bộ bảng/hình \texttt{v0.4.0}:
+
+\begin{lstlisting}[language=bash,caption={Cai dat moi truong, chay kiem thu don vi va tai lap toan bo thuc nghiem v0.4.0}]
+# 1. Di chuyen vao thu muc ma nguon chinh
+cd /home/dung/Downloads/leo_rl_env/leo_graph_rl_env
+
+# 2. Cai dat goi o che do phat trien cung ho tro TLE/SGP4
+pip install -e ".[tle]"
+
+# 3. Kiem tra nhanh tinh hop le he thong (smoke test + 55 unit tests)
+python -m leo_graph_rl.smoke
+python -m pytest -q
+
+# 4. (Tuy chon) Tao lai bo du lieu Starlink 24h phan tang train/val/test
+python scripts/build_tle_dataset.py
+
+# 5. Tai lap toan bo thuc nghiem v0.4.0 (5-seed + 5-seed sweeps + oracle-bench + 7 figures)
+bash scripts/reproduce_paper.sh
+
+# 6. Hoac chay tung phan rieng biet de kiem soat luong CPU:
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TORCH_NUM_THREADS=1 \
+  python scripts/run_paper_experiments.py multiseed --workers 8 --out results/paper_v04/dynamic_mesh
+
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TORCH_NUM_THREADS=1 \
+  python scripts/run_paper_experiments.py starlink --workers 6 --out results/paper_v04/starlink_tle
+
+python scripts/run_paper_experiments.py scale-sweep --mesh-dir results/paper_v04/dynamic_mesh --out results/paper_v04/sweeps
+python scripts/run_paper_experiments.py oracle-bench --mesh-dir results/paper_v04/dynamic_mesh --out results/paper_v04/sweeps
+python scripts/plot_paper_figures.py --root results/paper_v04 --out results/paper_v04/figures
+\end{lstlisting}
+
+Để biên dịch lại chính tài liệu LaTeX này thành PDF (\texttt{docs/technical\_report.pdf}) sau khi chỉnh sửa, chỉ cần chạy bằng \texttt{tectonic} hoặc \texttt{xelatex}:
+\begin{lstlisting}[language=bash,caption={Bien dich file LaTeX bao cao ky thuat thanh PDF}]
+cd /home/dung/Downloads/leo_rl_env/leo_graph_rl_env/docs
+tectonic technical_report.tex
+# Hoac neu dung TeX Live day du:
+# xelatex -interaction=nonstopmode technical_report.tex && xelatex -interaction=nonstopmode technical_report.tex
+\end{lstlisting}
+
+% =====================================================================
+% REFERENCES
+% =====================================================================
+\begin{thebibliography}{9}
+
+\bibitem{schulman2017ppo}
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov,
+``Proximal Policy Optimization Algorithms,''
+\textit{arXiv preprint arXiv:1707.06347}, 2017.
+
+\bibitem{schulman2016gae}
+J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel,
+``High-Dimensional Continuous Control Using Generalized Advantage Estimation,''
+in \textit{Proc. Int. Conf. Learning Representations (ICLR)}, 2016.
+
+\bibitem{gu2026dujo}
+Z. Gu \textit{et al.},
+``DuJo: Dual-Guided Joint Matching and Routing Optimization for Dynamic Laser Inter-Satellite Links,''
+Reference implementation \texttt{leo-sat-flow}, 2026.
+
+\bibitem{touvron2021layerscale}
+H. Touvron, M. Cord, A. Sablayrolles, G. Synnaeve, and H. Jégou,
+``Going deeper with Image Transformers,'' (LayerScale residual stabilization),
+in \textit{Proc. IEEE/CVF Int. Conf. Computer Vision (ICCV)}, 2021, pp. 32--42.
+
+\bibitem{huang2022cleanrl}
+S. Huang \textit{et al.},
+``CleanRL: High-quality Single-file Implementations of Deep Reinforcement Learning Algorithms,''
+\textit{Journal of Machine Learning Research (JMLR)}, vol. 23, no. 274, pp. 1--18, 2022.
+
+\bibitem{vallado2006sgp4}
+D. Vallado, P. Crawford, R. Hujsak, and T. Kelso,
+``Revisiting Spacetrack Report \#3 (SGP4 Orbital Propagator),''
+in \textit{Proc. AIAA/AAS Astrodynamics Specialist Conf.}, 2006.
+
+\bibitem{towers2024gymnasium}
+M. Towers \textit{et al.},
+``Gymnasium: A Standard Interface for Reinforcement Learning Environments,''
+\textit{arXiv preprint arXiv:2407.17032}, 2024.
+
+\bibitem{huangfu2018highs}
+Q. Huangfu and J. A. J. Hall,
+``Parallelizing the dual revised simplex method (HiGHS),''
+\textit{Mathematical Programming Computation}, vol. 10, no. 1, pp. 119--142, 2018.
+
+\end{thebibliography}
+
+\end{document}

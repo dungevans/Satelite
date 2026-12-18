@@ -1,0 +1,49 @@
+# Enlarged *synthetic* experiment - run only after validating toy.yaml.
+scenario:
+  num_satellites: 16
+  horizon: 60
+  slot_seconds: 10.0
+  atp_seconds: 20.0
+  extra_chords: true
+environment:
+  reward_reference_gbps: 20.0
+  setup_penalty: 0.0
+  unmet_penalty: 0.0
+  rate_scale_gbps: 20.0        # fixed feature scale (Gbps); never fit on TEST
+  preview_slots: 12
+network:
+  encoder: graph
+  hidden: 64
+  layers: 2
+  force_maximal: true
+ppo:
+  seed: 2026
+  updates: 150
+  episodes_per_update: 4
+  lr: 0.0003
+  lr_anneal: true
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
+  target_kl: 0.03
+  epochs: 3
+  minibatch: 32
+  vf_coef: 0.5
+  ent_coef: 0.005
+  max_grad_norm: 0.5
+validation:            # held-out, disjoint from train (2026+) and test (50000+)
+  seed_start: 40000
+  num_traces: 10
+  every: 10
+evaluation:
+  seed_start: 50000
+  num_traces: 10
+  methods:
+    - greedy
+    - exact_mwm
+    - persistence
+    - dual_greedy
+    - dujo
+    - myopic_milp
+    - rolling_milp
+    - graph_ppo

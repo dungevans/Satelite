@@ -1,0 +1,3 @@
+# Convenience installer: pip install -r requirements.txt
+# Editable package dependencies are defined canonically in pyproject.toml.
+-e .[dev,plots]

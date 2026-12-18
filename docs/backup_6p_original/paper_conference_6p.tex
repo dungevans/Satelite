@@ -1,0 +1,271 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage{amsmath,amsfonts}
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\setmainfont{NimbusRoman}[
+  Path=/usr/share/fonts/opentype/urw-base35/,
+  Extension=.otf,
+  UprightFont=*-Regular,
+  BoldFont=*-Bold,
+  ItalicFont=*-Italic,
+  BoldItalicFont=*-BoldItalic
+]
+\setsansfont{NimbusSans}[
+  Path=/usr/share/fonts/opentype/urw-base35/,
+  Extension=.otf,
+  UprightFont=*-Regular,
+  BoldFont=*-Bold,
+  ItalicFont=*-Italic,
+  BoldItalicFont=*-BoldItalic
+]
+\setmonofont{NimbusMonoPS}[
+  Path=/usr/share/fonts/opentype/urw-base35/,
+  Extension=.otf,
+  UprightFont=*-Regular,
+  BoldFont=*-Bold,
+  ItalicFont=*-Italic,
+  BoldItalicFont=*-BoldItalic,
+  Scale=0.86
+]
+\usepackage[margin=0.78in,top=0.72in,bottom=0.72in]{geometry}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{placeins}
+
+\graphicspath{{../results/paper_v04/figures_ieee/}}
+
+\titleformat{\section}{\large\bfseries}{\Roman{section}.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\Alph{subsection}.}{0.45em}{}
+\titlespacing*{\section}{0pt}{7.5pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4.5pt}{2pt}
+
+\setlength{\parskip}{3.5pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{7pt}
+\setlength{\floatsep}{6pt}
+\setlength{\intextsep}{6pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\small\thepage}
+
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\SiLU}{SiLU}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\MLP}{MLP}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries ATP-Aware Graph Reinforcement Learning for Dynamic Laser Inter-Satellite Link Scheduling}\\[5pt]
+  {\large Dung Tran Tuan\textsuperscript{1}, Hung Viet Tran\textsuperscript{2}, and Duy Nguyen Van\textsuperscript{2}}\\[2pt]
+  {\small \textsuperscript{1}Hanoi University of Science and Technology, Hanoi, Vietnam\\
+  \textsuperscript{2}Phenikaa University, Hanoi, Vietnam}
+\end{center}
+\vspace{1pt}
+
+{\small\bfseries\indent\textit{Abstract}---Dynamic Laser Inter-Satellite Link (LISL) scheduling in low Earth orbit (LEO) constellations must jointly match scarce laser communication terminals (LCTs) across moving satellites and route multi-commodity ground-to-user traffic under shifting orbital visibility and spatial demand hotspots. However, online scheduling is hindered by two conflicting obstacles: first, every newly selected LISL incurs a mechanical Acquisition, Tracking, and Pointing (ATP) warm-up delay during which both terminals transmit no payload bits, causing per-slot matchers such as maximum-rate matching (MRate) or longest-duration matching (LDM) to suffer severe \emph{ATP thrashing}, whereas fixed +Grid rings miss cross-plane hotspot bridges; second, causal receding-horizon Mixed-Integer Linear Programming (RH-MILP) incurs high solver latency, collapses once the ATP delay exceeds its planning horizon, and becomes computationally impractical on large constellations. These limitations motivate a causal, congestion-aware, size-agnostic graph reinforcement learning (RL) scheduler whose value function amortizes physical ATP lock-in latency over a discounted horizon while guaranteeing matching feasibility by construction. We formulate the two-layer satellite--terminal scheduling problem using discrete ATP lock-in state transitions and Linear Programming (LP) congestion feedback, and propose a decoupled edge-updating graph actor-critic with a conflict-masked autoregressive decoder trained via sequence-length-normalized PPO-inspired updates, truncation-aware Generalized Advantage Estimation (GAE), and permutation-averaged Set-Aware Behavioral Cloning (Set-BC). On two-plane dynamic meshes ($S=16$), Graph PPO improves delivered volume by $+5.2\%$ over +Grid, $+11.8\%$ over ATP-Lookahead, $+34.1\%$ over LDM, and $+178.9\%$ over MRate at $7.1$~ms decision latency, while trading throughput against causal RH-MILP ($205.3$~ms); moreover, it transfers zero-shot up to $S=128$ satellites faster than blossom matchers and outperforms +Grid and LDM on TLE-driven Starlink FSO simulations.\par}
+
+\vspace{1.5pt}
+{\small\bfseries\indent\textit{Index Terms}---LEO constellations, laser inter-satellite links, acquisition tracking and pointing, graph reinforcement learning, autoregressive matching.\par}
+
+\section{Introduction and Related Work}
+
+Free-space optical (FSO) Laser Inter-Satellite Links (LISLs) provide high-capacity inter-satellite backhaul in low Earth orbit (LEO) constellations while avoiding radio-frequency interference and spectrum scarcity~\cite{handley2018,bhattacherjee2019}. Because each spacecraft carries only a small budget of steerable Laser Communication Terminals (LCTs) with one-to-one beam pointing, every control slot requires selecting a conflict-free LCT matching that connects gateway feeder nodes to non-uniform terrestrial user demands across time-varying visibility graphs. Unlike idealized RF links, optical LCTs incur an electromechanical Acquisition, Tracking, and Pointing (ATP) warm-up delay to slew gimbals, scan beacon beams, and lock fine-steering loops before carrying payload traffic~\cite{kaymak2018,bhattacherjee2023}. Whenever a matching scheduler breaks an active link prematurely or chases short-lived high-rate candidates, both incident LCTs repeatedly stall in zero-throughput acquisition states, a failure mode known as \emph{ATP thrashing}.
+
+Classical and recent topology-control studies fall into three families that leave a focused gap in online multi-slot terminal matching under physical ATP lock-in delays coupled with downstream congestion feedback. First, structured grid motifs such as +Grid~\cite{bhattacherjee2019} lock LCTs onto permanent intra-plane rings and fixed inter-plane offsets; while this minimizes re-pointing churn, fixed rings cannot reallocate spare terminals toward shifting inter-plane hotspots~\cite{bhattacherjee2019,leyva2021}. Second, snapshot and greedy schemes maximize instantaneous capacity via Edmonds' blossom algorithm~\cite{edmonds1965}---formalized as MRate~\cite{guo2025}---prioritize long-visibility links as in Longest-Duration Matching (LDM)~\cite{leyva2021}, or decouple link selection from unit-hop traffic engineering~\cite{wu2025}. Recent works quantified LISL setup delays~\cite{bhattacherjee2023} and proposed setup-delay-aware on-demand routing~\cite{bhattacherjee2024}, yet snapshot matchers and greedy lookahead rules remain myopic under multi-hop routing competition and physical lock-in inertia. Third, time-dependent integer optimization~\cite{ron2025} solved via causal receding-horizon Mixed-Integer Linear Programming (RH-MILP) with a dual revised simplex solver~\cite{huangfu2018} captures multi-slot ATP lock-ins accurately, but incurs high combinatorial latency beyond small clusters and fails once the ATP setup time exceeds its finite planning horizon. Meanwhile, graph neural networks (GNNs)~\cite{kipf2017,gilmer2017,gu2024ton} stabilized with LayerScale~\cite{touvron2021} and policy-gradient RL with Generalized Advantage Estimation (GAE)~\cite{schulman2016} and clipped policy-ratio updates~\cite{engstrom2020} enable permutation-equivariant inference, provided they respect combinatorial feasibility and multi-slot value bootstrapping.
+
+Motivated by the need for an online scheduler that is simultaneously causal, ATP-aware, congestion-guided, and scalable to large constellations in real time, we propose an edge-updating graph actor-critic framework trained inside a physical ATP and multi-commodity flow (MCF) LP environment. Rather than tuning ad-hoc switching penalties, our framework embeds fixed-path LP congestion duals and projected candidate potentials into size-agnostic graph observations, learns to amortize physical ATP delays via truncation-aware GAE, enforces terminal-conflict and visibility constraints through an autoregressive conflict-masked decoder, stabilizes training with sequence-length-normalized clipped updates and permutation-averaged Set-Aware Behavioral Cloning (Set-BC), and is evaluated against reproduced +Grid~\cite{bhattacherjee2019} and MRate~\cite{guo2025} schemes, literature-inspired LDM~\cite{leyva2021} and ATP-Lookahead~\cite{bhattacherjee2024} heuristics, and our causal RH-MILP~\cite{ron2025} optimization baseline using multi-seed bootstrap intervals~\cite{agarwal2021}.
+
+\section{System Model}
+
+\begin{figure}[t]
+\centering
+% Replace the placeholder box below with: \includegraphics[width=\textwidth]{your_system_overview.pdf}
+\begin{tikzpicture}
+  \draw[dashed, thick, draw=black!75, fill=black!2, rounded corners=4pt] (0,0) rectangle ({\textwidth-1pt}, 5.5cm);
+  \node[align=center, text=black, font=\normalsize] at (0.5\textwidth, 2.75cm) {%
+    \textbf{[Figure 1 Placeholder: General System Overview Diagram]}\\[4pt]
+    {\small Two-Layer Satellite--Terminal Graph, Optical FSO Links, Causal ATP State Machine, and Routing Flow Loop}
+  };
+\end{tikzpicture}
+\caption{Overview of the dynamic LEO optical inter-satellite link system model.}
+\label{fig:sys_overview}
+\end{figure}
+
+As illustrated in Fig.~\ref{fig:sys_overview}, we model a LEO satellite network over discrete slots $t \in \{0,1,\dots,T-1\}$ of duration $\Delta t$ (here $\Delta t = 10$~s) as a two-layer graph $(\mathcal{S}, \mathcal{V}, \mathcal{E})$. At the upper routing layer $\mathcal{S}$ ($|\mathcal{S}| = S$ satellites), each satellite $i \in \mathcal{S}$ has ground-gateway feeder capacity $G_{i,t} \ge 0$ and terrestrial user demand $D_{i,t} \ge 0$ (Gbps). At the physical terminal layer $\mathcal{V}$ ($|\mathcal{V}| = N = S \cdot N_{\mathrm{LCT}}$ terminals, with $N_{\mathrm{LCT}} \in \{2,4\}$), the surjective map $\sigma: \mathcal{V} \to \mathcal{S}$ assigns each LCT to its host satellite. Physical candidate LISLs $\mathcal{E}$ ($|\mathcal{E}| = M$) comprise undirected terminal pairs $e = \{u,v\}$ connecting distinct satellites ($\sigma(u) \neq \sigma(v)$). At slot $t$, binary visibility $v_{e,t} \in \{0,1\}$ captures line-of-sight and field-of-regard feasibility, and $C_{e,t} \ge 0$ is the instantaneous optical capacity ($v_{e,t}=0 \implies C_{e,t}=0$). On SGP4 Two-Line Element (TLE) orbits, $C_{e,t}$ follows an assumed Gaussian-beam FSO outage lower bound with Rayleigh pointing jitter~\cite{farid2007,lapidoth2009}: $C_{\mathrm{FSO}}(z) = 10^{-9}(1-\epsilon_0)\frac{B}{2}\log_2(1 + \mathrm{SNR}(z))$ Gbps, where beam radius $w(z) = w_0\sqrt{1 + (z/z_R)^2}$ uses waist $w_0 = 2\lambda_0/(\pi\theta_{\mathrm{div}})$ and Rayleigh range $z_R = \pi w_0^2/\lambda_0$, peak-attenuated intensity is $I(z) = \frac{2P_t}{\pi w_0^2}(w_0/w(z))^2 \exp(-2(\theta_{\max}z)^2/w(z)^2)$ with $\theta_{\max} = \sigma_j\sqrt{-2\ln\epsilon_0}$, and $\mathrm{SNR}(z) = (I(z)A_r\eta)^2 / (2\pi e i_n^2)$, parameterized by $\lambda_0=1.55\,\mu\text{m}$, $\theta_{\mathrm{div}}=100\,\mu\text{rad}$, $P_t=20\,\text{W}$, $B=1\,\text{GHz}$, $A_r=10^{-2}\,\text{m}^2$, $\eta=0.5\,\text{A/W}$, $i_n=3\times 10^{-7}\,\text{A}$, $\sigma_j=10\,\mu\text{rad}$, and $\epsilon_0=10^{-3}$.
+
+At slot $t$, the link-control vector $c_t = (c_{e,t})_{e\in\mathcal{E}} \in \{0,1\}^M$ selects terminal pairs subject to one-to-one LCT pointing constraints $\sum_{e\in\delta(u)} c_{e,t} \le 1$ ($\forall u \in \mathcal{V}$) and visibility limits $c_{e,t} \le v_{e,t}$ ($\forall e \in \mathcal{E}$). Physical ATP acquisition takes $\tau_{\mathrm{ATP}}$~s, or $d_e = \lceil \tau_{\mathrm{ATP}}/\Delta t \rceil \in \mathbb{Z}_{\ge 0}$ consecutive lock-in slots before payload transmission begins. Initializing $c_{e,-1}=0$ and consecutive hold age $h_{e,0}=0$, the causal ATP state machine evolves as:
+\begin{equation}
+  b_{e,t} = c_{e,t}(1 - c_{e,t-1}), \qquad
+  a_{e,t} = c_{e,t}\mathbb{I}[h_{e,t} \ge d_e], \qquad
+  h_{e,t+1} = c_{e,t}\min(d_e, h_{e,t} + 1),
+  \label{eq:atp_dyn}
+\end{equation}
+where $b_{e,t}$ indicates a new link start and $a_{e,t}$ indicates optical readiness. Across an episode, the ATP acquisition occupancy ratio $\rho_{\mathrm{ATP}} = \sum_{t=0}^{T-1}\sum_{e\in\mathcal{E}} c_{e,t}(1-a_{e,t}) / \max(1, \sum_{t=0}^{T-1}\sum_{e\in\mathcal{E}} c_{e,t})$ quantifies wasted acquisition overhead.
+
+Given ready links $a_{e,t}$, each locked terminal link $e=\{u,v\}$ supports full-duplex transmission on both directed satellite routing arcs $(i,j)$ and $(j,i)$ with symmetric capacity $\bar{C}_{ij,t} = \bar{C}_{ji,t} = \sum_{e=\{u,v\}:\{\sigma(u),\sigma(v)\}=\{i,j\}} a_{e,t} C_{e,t}$. Adopting inverse-capacity shortest-path weights $w_{ij,t} = 1/\bar{C}_{ij,t}$ over active arcs ($\bar{C}_{ij,t}>0$), let $\mathcal{K}_t$ denote the set of \emph{reachable} gateway--demand pairs $(s,d)$ joined by a deterministic shortest path $P_{sd,t}$ (unreachable pairs carry zero flow). Network throughput $Y_t^*$ is determined by solving a fixed-path multi-commodity rate allocation LP via the dual revised simplex method~\cite{huangfu2018} by minimizing $-\sum_{(s,d)\in\mathcal{K}_t} q_{sd,t}$:
+\begin{equation}
+  Y_t^* = \max_{q_{sd,t}\ge 0} \sum_{(s,d)\in\mathcal{K}_t} q_{sd,t} \;\; \text{s.t.} \;\;
+  \sum_{(s,d): (i,j)\in P_{sd,t}} q_{sd,t} \le \bar{C}_{ij,t}\; (\tilde{\mu}_{ij,t}), \;\;
+  \sum_{d:(s,d)\in\mathcal{K}_t} q_{sd,t} \le G_{s,t}, \;\; \sum_{s:(s,d)\in\mathcal{K}_t} q_{sd,t} \le D_{d,t},
+  \label{eq:mcf_lp}
+\end{equation}
+whose inequality marginals $\tilde{\mu}_{ij,t} \le 0$ yield nonnegative arc shadow prices $y_{ij,t} = \max(0, -\tilde{\mu}_{ij,t})$ and normalized congestion features $\lambda_{ij,t} = \clip(\max(y_{ij,t}, y_{ji,t}), 0, 1)$ per unit capacity added. For inactive candidates ($a_{e,t}=0$), routing congestion is projected into a heuristic candidate congestion score $\psi_{e,t} \in [0,1]$ equal to $\min(1, \sum_{a \in P_{\mathrm{SP}}(\sigma(u),\sigma(v))} \lambda_{a,t})$ when endpoints share a connected component, $1$ if bridging disconnected components with positive residual feeder and unmet demand, and $0$ otherwise.
+
+\section{Problem Formulation}
+
+Combining the terminal matching constraints, ATP state transition~\eqref{eq:atp_dyn}, and fixed-path rate allocation~\eqref{eq:mcf_lp}, the dynamic LISL scheduling problem maximizes cumulative delivered network volume over the $T$-slot episode:
+\begin{equation}
+  \text{(P1)} \qquad \max_{\{c_t\}_{t=0}^{T-1}} \;\sum_{t=0}^{T-1} \Delta t \, Y_t^* \qquad \text{s.t.} \quad \sum_{e\in\delta(u)} c_{e,t} \le 1,\; c_{e,t} \le v_{e,t},\; c_{e,t} \in \{0,1\},\; \eqref{eq:atp_dyn},\; \text{and}\; \eqref{eq:mcf_lp},
+  \label{eq:global_p1}
+\end{equation}
+subject to strict online causality: at slot $t$, any causal scheduler may access only the current hardware state, historical congestion feedback $(\lambda_{e,t-1}, \psi_{e,t-1})$, and deterministic orbital visibility lookahead $v_{e,t:t+W_p}$ (here $W_p=12$ slots), with no knowledge of future demands $D_{i,t+1:T}$ or gateway capacities. Solving~(P1) over multiple slots is a coupled combinatorial integer problem whose search space grows exponentially with $M$, while receding-horizon MILP loses lock-in foresight whenever $d_e$ exceeds its planning window.
+
+To train a scalable online policy without violating causality, we formulate policy optimization against a continuing discounted surrogate objective $\max_\pi \E_\pi[\sum_{t=0}^\infty \gamma^t r_t]$ with normalized step reward $r_t = Y_t^* / B_0$ (using fixed throughput normalizer $B_0$ and rate scale $R_0$), where episodes are rolled out over $T$ slots with terminal value bootstrapping. Let $s_t$ denote the latent environment state; at slot $t$, the agent observes a partial, size-agnostic graph observation $o_t = \mathcal{O}(s_t) = (X_t \in \R^{N\times 5}, E_t \in \R^{M\times 11}, g_t \in \R^5, v_t, \sigma)$. Dividing all rate terms by $R_0$ supports empirical zero-shot transfer across cluster sizes $S$: node features $X_t$ encode normalized supply, demand, terminal port index, visible degree, and gateway indicator; edge features $E_t$ encode visibility, normalized capacity, normalized hold age $(h_{e,t}, d_e)$, prior selection $c_{e,t-1}$, prior-slot readiness $a_{e,t-1}$ and pre-decision lock indicator $\mathbb{I}[h_{e,t} \ge d_e]$ (avoiding current-action leakage), prior shadow price $\lambda_{e,t-1}$, candidate congestion score $\psi_{e,t-1}$, visibility preview fraction $\bar{v}_{e,t:t+W_p}$, and prior arc load; and global context $g_t$ summarizes slot progress, mean supply, mean demand, load ratio, and visible link fraction.
+
+\section{Proposed Solution}
+
+\begin{figure}[t]
+\centering
+% Replace the placeholder box below with: \includegraphics[width=\textwidth]{your_algorithm_diagram.pdf}
+\begin{tikzpicture}
+  \draw[dashed, thick, draw=black!75, fill=black!2, rounded corners=4pt] (0,0) rectangle ({\textwidth-1pt}, 5.5cm);
+  \node[align=center, text=black, font=\normalsize] at (0.5\textwidth, 2.75cm) {%
+    \textbf{[Figure 2 Placeholder: Proposed Algorithm Diagram]}\\[4pt]
+    {\small Decoupled Edge-Updating Graph Actor-Critic, Autoregressive Conflict-Masked Decoder, and Optimization Loop}
+  };
+\end{tikzpicture}
+\caption{Architecture and training pipeline of the proposed edge-updating graph reinforcement learning algorithm.}
+\label{fig:arch}
+\end{figure}
+
+As illustrated in Fig.~\ref{fig:arch}, our decoupled graph actor-critic separates policy and value networks ($\theta_\pi \cap \theta_V = \emptyset$) rather than sharing a GNN trunk, preventing large early value MSE gradients from saturating shared gradient clipping and stalling policy updates. Paired with small-gain orthogonal initialization on output and update layers, this decoupled design stabilizes learning across heterogeneous cluster sizes.
+
+\subsection{Decoupled Edge-Updating Graph Encoder}
+
+Node and edge features are first embedded via $\SiLU$ projections into $H=64$ channels, $h_u^{(0)} = \SiLU(W_n x_{u,t}+b_n)$ and $e_{uv}^{(0)} = \SiLU(W_e x_{uv,t}+b_e)$. The Actor applies $L=3$ message-passing layers. At layer $l$, normalized features $\tilde{h}_u^{(l)} = \LN(h_u^{(l)})$ exchange permutation-symmetric messages strictly over visible inter-satellite edges ($v_{uv,t}=1$), preventing occluded candidates from polluting node states, while aggregating intra-satellite terminal embeddings across all LCTs on satellite $\sigma(u)$ to coordinate shared spacecraft terminals:
+\begin{equation}
+  \bar{m}_u^{\mathrm{ISL}} = \frac{\sum_{v\in\mathcal{N}(u)} v_{uv,t}\,\MLP_{\mathrm{msg}}\!\big([\tilde{h}_u^{(l)}+\tilde{h}_v^{(l)},\; |\tilde{h}_u^{(l)}-\tilde{h}_v^{(l)}|,\; e_{uv}^{(l)}]\big)}{\max(1,\sum_{v\in\mathcal{N}(u)} v_{uv,t})}, \qquad
+  \bar{m}_u^{\mathrm{sat}} = \frac{1}{|\mathcal{V}_{\sigma(u)}|}\sum_{v:\sigma(v)=\sigma(u)} \tilde{h}_v^{(l)}.
+\end{equation}
+Nodes update with LayerScale~\cite{touvron2021} ($\gamma_n^{(l)}=0.2$ initially) as $h_u^{(l+1)} = h_u^{(l)} + \gamma_n^{(l)}\MLP_{\mathrm{upd}}([\tilde{h}_u^{(l)}, \bar{m}_u^{\mathrm{ISL}}, \bar{m}_u^{\mathrm{sat}}])$. Unlike static-edge GNNs, normalized endpoints $\hat{h}_u^{(l+1)} = \LN(h_u^{(l+1)})$ then drive a visibility-gated LayerScale edge update:
+\begin{equation}
+  e_{uv}^{(l+1)} = e_{uv}^{(l)} + \gamma_e^{(l)}\, v_{uv,t}\cdot \MLP_{\mathrm{edge}}\!\big([\hat{h}_u^{(l+1)}+\hat{h}_v^{(l+1)},\; |\hat{h}_u^{(l+1)}-\hat{h}_v^{(l+1)}|,\; \LN(e_{uv}^{(l)})]\big),
+\end{equation}
+propagating congestion and ATP readiness signals across candidate links over $L=3$ hops. Global graph pooling $z_t^{\mathrm{glob}} = [\frac{1}{N}\sum_u h_u^{(L)},\, \frac{1}{|\mathcal{E}|}\sum_e e_e^{(L)},\, g_t]$ conditions edge head $z_e = \SiLU(W_z[h_u^{(L)}+h_v^{(L)}, |h_u^{(L)}-h_v^{(L)}|, e_e^{(L)}, z_t^{\mathrm{glob}}])$ to output base logit $\ell_e^{(0)} \in \R$, query $q_e \in \R^H$, and key $k_e \in \R^H$. Independently, the Critic applies a single message-passing layer and pool $z_t^V$ to estimate $V_{\theta_V}(o_t) = \MLP_V(z_t^V)$.
+
+\subsection{Autoregressive Conflict-Masked Decoder and Scale-Free Optimization}
+
+Enumerating matchings is exponential in $M$; instead, our decoder constructs a matching sequence $\mathbf{e}_t = (e_0,\allowbreak\dots,\allowbreak e_{K-1},\allowbreak\mathrm{STOP})$ over $K \le \lfloor N/2 \rfloor$ steps. With $\mathcal{U}_k = \bigcup_{j<k} e_j$, the conflict-free mask $\mathcal{A}_k = \{e=\{u,v\}\in\mathcal{E} : v_{e,t}=1,\, u\notin\mathcal{U}_k,\, v\notin\mathcal{U}_k\}$ sets invalid edge logits to $-\infty$. Conditioned on the size-normalized selection summary $S_k = \frac{1}{\max(1,\lfloor N/2 \rfloor)}\sum_{j<k} k_{e_j}$ ($S_0=\mathbf{0}$), valid edge logits are $\ell_{k,e} = \ell_e^{(0)} + q_e^\top S_k / \sqrt{H}$. Masking $\mathrm{STOP}$ while $\mathcal{A}_k \neq \emptyset$ restricts policies to maximal matchings as a design choice---eliminating idle visible terminal pairs while noting that non-maximal matchings may occasionally avoid congested shortest-path detours---and yields $\log \pi_{\theta_\pi}(\mathbf{e}_t \mid o_t) = \sum_{k=0}^{|\mathbf{e}_t|-1} \log \pi_{\theta_\pi}(e_k \mid o_t, S_k)$. For bounded candidate degree, the encoder runs in $O(L|\mathcal{E}|H^2) = O(S)$ time, while the $K$-step decoder has $O(K|\mathcal{E}|H) = O(S^2)$ worst-case complexity that remains fast in practice via vectorized dot products.
+
+Because rollouts truncate at $t=T$ under the continuing surrogate objective, GAE~\cite{schulman2016} bootstraps $\delta_{T-1} = r_{T-1} + \gamma V_{\theta_V}(o_T) - V_{\theta_V}(o_{T-1})$ using final value $V_{\theta_V}(o_T)$. Furthermore, because sequence length $|\mathbf{e}_t|$ grows with $S$, unnormalized sequence importance ratios inflate variance on larger constellations; we normalize log-probability ratios and entropy by the number of selected edges $L_t = \max(1, |\mathbf{e}_t|-1)$, giving $\rho_t = \exp((\log\pi_{\theta_\pi} - \log\pi_{\theta_{\mathrm{old}}})/L_t)$ in the length-normalized PPO-inspired clipped surrogate~\cite{engstrom2020} $-\E_t[\min(\rho_t\hat{A}_t, \clip(\rho_t,1-\epsilon,1+\epsilon)\hat{A}_t)] - c_{\mathrm{ent}}\E_t[\mathcal{H}(\pi_{\theta_\pi}|o_t)/L_t]$ with separate gradient clipping at $0.5$ on $\theta_\pi$ and $\theta_V$. On sparse TLE topologies, we warm-start the Actor via \emph{Set-Aware Behavioral Cloning}: for each non-empty RH-MILP teacher set $\mathcal{M}_t^* \neq \emptyset$, sampling a random permutation $\pi \sim \mathrm{Perm}(\mathcal{M}_t^*)$ gives causal prefix $S_k(\pi_{<k})$ and minimizes $-\frac{1}{|\mathcal{M}_t^*|}\sum_{k}\log\sum_{e\in\mathcal{M}_{\ge k}^*}\pi_{\theta_\pi}(e \mid o_t, S_k(\pi_{<k}))$ as a permutation-averaged causal surrogate.
+
+\FloatBarrier
+\section{Performance Evaluation}
+
+We evaluate two suites with $T=60$ slots, $\Delta t=10$~s, $\tau_{\mathrm{ATP}}=20$~s ($d_e=2$), and preview $W_p=12$ slots: (i) \emph{Dynamic Mesh} ($S=16$, $N_{\mathrm{LCT}}=2$, $R_0=B_0=20$~Gbps, 10 held-out test traces) with periodic link outages and moving hotspots; and (ii) \emph{Starlink TLE} ($S=24$, $N_{\mathrm{LCT}}=4$, $R_0=12$~Gbps, $B_0=10$~Gbps, 16 train / 6 validation / 10 held-out 10-min windows), driven by SGP4 orbital trajectories with the assumed Gaussian FSO link budget and synthetic global hotspot demand. All RL policies use $\gamma=0.99$, $\lambda_{\mathrm{GAE}}=0.95$, $\epsilon=0.2$, $c_{\mathrm{ent}}=0.002$, and 5 training seeds (with 15 Set-BC warm-start epochs on TLE); RH-MILP uses planning horizon $W=4$ with a causal hold visibility forecast. Following~\cite{agarwal2021}, Table~\ref{tab:main} reports deterministic baseline means and 5-seed RL mean $\pm$ training-seed SD, alongside 5000-replicate trace-clustered 95\% bootstrap confidence intervals (CIs) over the 10 held-out traces/windows; decision latency measures matching inference per slot excluding the shared routing LP.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\caption{Baseline and Multi-Seed RL Comparison on Dynamic Mesh ($S=16$) and Starlink TLE ($S=24$).}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+& \multicolumn{5}{c}{\textbf{Dynamic Mesh ($S=16$, 10 Traces, RL 5 Seeds)}} & \multicolumn{5}{c}{\textbf{Starlink TLE ($S=24$, 10 Test Windows, RL 5 Seeds)}} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+\textbf{Method} & \textbf{Gbit (Mean $\pm$ SD\textsuperscript{*})} & \textbf{95\% CI} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Jain} & \textbf{ms} & \textbf{Gbit (Mean $\pm$ SD\textsuperscript{*})} & \textbf{95\% CI} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{ms} \\
+\midrule
+MRate~\cite{guo2025} & 3572.8 & [3102.5, 4085.9] & 52.0\% & 0.674 & 0.98 & 2647.0 & [2174.9, 3195.5] & 20.8 & 5.2\% & 0.97 \\
+LDM~\cite{leyva2021} & 7433.0 & [6892.9, 7925.1] & 28.9\% & 0.744 & 0.84 & 2270.5 & [1734.3, 2819.8] & 36.5 & 8.1\% & 1.24 \\
+Persistence & 7572.1 & [6886.8, 8236.9] & 15.8\% & 0.666 & 0.04 & 2638.4 & [2172.8, 3188.0] & 17.1 & 4.4\% & 0.05 \\
+Dual-Greedy & 8352.8 & [7732.7, 8931.0] & 18.9\% & 0.712 & 0.06 & 2638.4 & [2172.8, 3188.0] & 18.0 & 4.5\% & 0.06 \\
+ATP-Lookahead~\cite{bhattacherjee2024} & 8911.8 & [8533.1, 9308.8] & 10.7\% & 0.726 & 0.06 & 2638.4 & [2172.8, 3188.0] & 16.9 & 4.3\% & 0.07 \\
++Grid~\cite{bhattacherjee2019} & 9471.3 & [8942.4, 9986.3] & 10.1\% & 0.764 & 0.07 & 1801.9 & [1306.3, 2266.8] & 15.9 & 4.2\% & 0.07 \\
+Myopic MILP & 7756.1 & [7212.3, 8307.2] & 51.4\% & 0.837 & 115.38 & 2962.0 & [2441.1, 3549.3] & 21.1 & 5.4\% & 8.48 \\
+RH-MILP ($W=4$)~\cite{ron2025} & 11812.2 & [11463.1, 12129.6] & 32.0\% & 0.917 & 205.26 & 2968.1 & [2454.0, 3551.8] & 21.1 & 5.3\% & 19.11 \\
+\midrule
+Local-MLP PPO (0-L) & 9633.5 $\pm$ 685.3 & [9143.4, 10106.4] & 10.7\% & 0.790 & 5.10 & 2684.1 $\pm$ 211.5 & [2133.0, 3278.1] & 17.8 & 4.5\% & 6.47 \\
+Graph PPO (No ATP) & 9052.1 $\pm$ 1052.1 & [8759.2, 9305.0] & 24.2\% & 0.772 & 6.71 & --- & --- & --- & --- & --- \\
+Graph PPO (No AR) & 9980.3 $\pm$ 746.0 & [9730.9, 10220.6] & 13.6\% & 0.795 & 6.80 & --- & --- & --- & --- & --- \\
+Graph PPO (No Dual) & 10035.8 $\pm$ 171.8 & [9692.4, 10386.3] & 12.2\% & 0.809 & 6.77 & 2573.2 $\pm$ 142.3 & [2123.0, 3002.2] & 90.4 & 14.4\% & 6.66 \\
+\textbf{Graph PPO (Full)} & \textbf{9965.4 $\pm$ 435.5} & \textbf{[9550.3, 10375.3]} & \textbf{14.0\%} & \textbf{0.823} & \textbf{7.11} & \textbf{2668.1 $\pm$ 149.2} & \textbf{[2146.1, 3244.0]} & \textbf{24.1} & \textbf{5.6\%} & \textbf{7.68} \\
+\bottomrule
+\multicolumn{11}{l}{\textsuperscript{*}SD reports standard deviation across 5 RL training-seed means; deterministic baselines have zero seed SD, with cross-trace spread captured by the 95\% bootstrap CI.}
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:main} and Fig.~\ref{fig:pareto_atp}(a) show clear performance separation across scheduler families on Dynamic Mesh. Snapshot MRate and LDM trigger heavy switching churn ($\rho_{\mathrm{ATP}}=52.0\%$ and $28.9\%$), depressing throughput, whereas +Grid holds fixed rings ($\rho_{\mathrm{ATP}}=10.1\%$) at the cost of lower Jain fairness ($0.764$) around moving hotspots. By jointly conditioning on ATP hold age and congestion cues, Graph PPO (Full) delivers $9965.4$~Gbit---surpassing +Grid ($+5.2\%$), ATP-Lookahead ($+11.8\%$), LDM ($+34.1\%$), and MRate ($+178.9\%$)---with higher Jain fairness ($0.823$) at $7.11$~ms/slot. While RH-MILP ($W=4$) reaches higher throughput ($11812.2$~Gbit), it requires $205.26$~ms/slot ($28.9\times$ slower than Graph PPO) and fails to scale past small clusters. Ablations confirm complementary roles: omitting ATP state observations drops throughput to $9052.1$~Gbit and raises $\rho_{\mathrm{ATP}}$ to $24.2\%$, omitting AR context raises seed SD from $435.5$ to $746.0$~Gbit, and comparing against the 0-layer Local-MLP PPO (which uses the same size-agnostic AR decoder without GNN message passing) shows consistent gains in mean throughput, fairness ($0.823$ vs.\ $0.790$), and training stability.
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}[b]{0.495\textwidth}
+    \includegraphics[width=\textwidth]{fig2_pareto_throughput_latency.pdf}
+    \caption{Throughput vs.\ per-slot decision time Pareto frontier.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.495\textwidth}
+    \includegraphics[width=\textwidth]{fig3_atp_delay_sweep.pdf}
+    \caption{Sensitivity to physical ATP warm-up delay $\tau_{\mathrm{ATP}}$.}
+  \end{subfigure}
+  \caption{Latency--throughput trade-off and ATP acquisition-delay robustness on Dynamic Mesh ($S=16$, 95\% CIs).}
+  \label{fig:pareto_atp}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig4_constellation_scaling.pdf}
+  \caption{Zero-shot constellation generalization ($S=16 \to 128$, trained only at $S=16$) and per-slot runtime.}
+  \label{fig:scaling}
+\end{figure}
+
+Fig.~\ref{fig:pareto_atp}(b) illustrates robustness across ATP delays $\tau_{\mathrm{ATP}} \in [0,50]$~s: inside $W=4$, a newly started link completes full lock-in within the planning horizon only when $d_e \le W-1 = 3$ ($\tau_{\mathrm{ATP}} \le 30$~s). Once $\tau_{\mathrm{ATP}}=50$~s ($d_e=5$), RH-MILP collapses from $10334$ to $4776$~Gbit, whereas Graph PPO sustains $6878$~Gbit via bootstrapped multi-slot value estimation (competitive with +Grid at $7094$~Gbit and Local-MLP PPO at $7207$~Gbit, and well above LDM at $4109$ and MRate at $687$). Fig.~\ref{fig:scaling} highlights zero-shot transfer for models trained only at $S=16$: Graph PPO outperforms Local-MLP PPO, +Grid, ATP-Lookahead, LDM, Persistence, and MRate at every size up to $S=128$ ($9028$ vs.\ $8514$~Gbit for Local-MLP PPO and $8394$~Gbit for +Grid), while executing in $17.16$~ms versus $41.29$~ms for MRate and $37.57$~ms for LDM, where RH-MILP is already intractable. On Starlink TLE (Table~\ref{tab:main}), skewed global hotspots penalize rigid +Grid ($1801.9$~Gbit) and LDM ($2270.5$~Gbit); Graph PPO achieves $2668.1$~Gbit (paired difference $+21.1$~Gbit over MRate, 95\% CI $[-50.7, +84.3]$, winning $7/10$ windows; comparable to Local-MLP PPO at $2684.1$~Gbit and below RH-MILP at $2968.1$~Gbit), while removing dual feedback (No Dual) degrades throughput to $2573.2$~Gbit and raises ATP starts nearly fourfold ($90.4$ vs.\ $24.1$, $\rho_{\mathrm{ATP}}=14.4\%$ vs.\ $5.6\%$).
+
+\FloatBarrier
+\section{Conclusion}
+
+We presented an ATP-aware Graph Reinforcement Learning framework for dynamic LISL scheduling in LEO satellite constellations. By embedding discrete physical ATP hold-age states and fixed-path MCF LP congestion feedback into size-agnostic graph observations, and combining a decoupled edge-updating GNN encoder with a conflict-masked autoregressive decoder, length-normalized PPO-inspired updates, truncation-aware GAE, and permutation-averaged Set-BC, Graph PPO guarantees conflict-free, visibility-feasible matchings in real time while mitigating ATP thrashing. Evaluated against +Grid, MRate, LDM, ATP-Lookahead, and causal RH-MILP, it surpasses the heuristic and snapshot baselines on two-plane dynamic meshes, withstands long ATP lock-in delays past RH-MILP's finite window, transfers zero-shot up to $S=128$ satellites faster than blossom matchers, and outperforms +Grid and LDM on TLE-driven Starlink FSO simulations; future work will explore multi-path joint routing and deployment on larger multi-shell TLE catalogs.
+
+\begingroup
+\footnotesize
+\setlength{\itemsep}{1pt}
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{20}
+\bibitem{handley2018} M.~Handley, ``Delay is not an option: Low latency routing in space,'' in \emph{Proc. ACM HotNets}, Nov. 2018, pp. 85--91.
+\bibitem{bhattacherjee2019} D.~Bhattacherjee and A.~Singla, ``Network topology design at 27,000 km/hour,'' in \emph{Proc. ACM CoNEXT}, Dec. 2019, pp. 341--354.
+\bibitem{kaymak2018} Y.~Kaymak \emph{et al.}, ``A survey on acquisition, tracking, and pointing mechanisms for mobile free-space optical communications,'' \emph{IEEE Commun. Surv. Tutor.}, vol. 20, no. 2, pp. 1104--1123, 2018.
+\bibitem{bhattacherjee2023} D.~Bhattacharjee \emph{et al.}, ``Laser inter-satellite link setup delay: Quantification, impact, and tolerable value,'' in \emph{Proc. IEEE WCNC}, Mar. 2023, pp. 1--6.
+\bibitem{edmonds1965} J.~Edmonds, ``Paths, trees, and flowers,'' \emph{Can. J. Math.}, vol. 17, pp. 449--467, 1965.
+\bibitem{guo2025} L.~Guo, J.~Liu, M.~Sheng, and J.~Li, ``Constellation topology design for maximum capacity of LEO satellite networks,'' \emph{IEEE Trans. Commun.}, vol. 73, no. 6, pp. 4321--4334, Jun. 2025.
+\bibitem{leyva2021} I.~Leyva-Mayorga, B.~Soret, and P.~Popovski, ``Inter-plane inter-satellite connectivity in dense LEO constellations,'' \emph{IEEE Trans. Wireless Commun.}, vol. 20, no. 6, pp. 3430--3443, Jun. 2021.
+\bibitem{wu2025} H.~Wu \emph{et al.}, ``SaTE: Low-latency traffic engineering for satellite networks,'' in \emph{Proc. ACM SIGCOMM}, Sep. 2025, pp. 896--916.
+\bibitem{bhattacherjee2024} D.~Bhattacharjee \emph{et al.}, ``On-demand routing in LEO mega-constellations with dynamic laser inter-satellite links,'' \emph{IEEE Trans. Aerosp. Electron. Syst.}, vol. 60, no. 5, pp. 7089--7105, Oct. 2024.
+\bibitem{ron2025} D.~Ron \emph{et al.}, ``Time-dependent network topology optimization for LEO satellite constellations,'' in \emph{Proc. IEEE INFOCOM}, May 2025, pp. 1--10.
+\bibitem{huangfu2018} Q.~Huangfu and J.~A.~J. Hall, ``Parallelizing the dual revised simplex method,'' \emph{Math. Program. Comput.}, vol. 10, no. 1, pp. 119--142, 2018.
+\bibitem{farid2007} A.~A. Farid and S.~Hranilovic, ``Outage capacity optimization for free-space optical links with pointing errors,'' \emph{J. Lightwave Technol.}, vol. 25, no. 7, pp. 1702--1710, Jul. 2007.
+\bibitem{lapidoth2009} A.~Lapidoth, S.~M. Moser, and M.~A. Wigger, ``On the capacity of free-space optical intensity channels,'' \emph{IEEE Trans. Inf. Theory}, vol. 55, no. 10, pp. 4449--4461, Oct. 2009.
+\bibitem{kipf2017} T.~N. Kipf and M.~Welling, ``Semi-supervised classification with graph convolutional networks,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{gilmer2017} J.~Gilmer \emph{et al.}, ``Neural message passing for quantum chemistry,'' in \emph{Proc. ICML}, 2017, pp. 1263--1272.
+\bibitem{gu2024ton} Z.~Gu \emph{et al.}, ``Graph representation learning for contention and interference management in wireless networks,'' \emph{IEEE/ACM Trans. Netw.}, vol. 32, no. 3, pp. 2479--2494, Jun. 2024.
+\bibitem{touvron2021} H.~Touvron \emph{et al.}, ``Going deeper with image transformers,'' in \emph{Proc. IEEE/CVF ICCV}, 2021, pp. 32--42.
+\bibitem{schulman2016} J.~Schulman \emph{et al.}, ``High-dimensional continuous control using generalized advantage estimation,'' in \emph{Proc. ICLR}, 2016.
+\bibitem{engstrom2020} L.~Engstrom \emph{et al.}, ``Implementation matters in deep RL: A case study on PPO and TRPO,'' in \emph{Proc. ICLR}, 2020.
+\bibitem{agarwal2021} R.~Agarwal \emph{et al.}, ``Deep reinforcement learning at the edge of the statistical precipice,'' in \emph{Proc. NeurIPS}, vol. 34, 2021, pp. 29304--29320.
+\end{thebibliography}
+\endgroup
+
+\end{document}

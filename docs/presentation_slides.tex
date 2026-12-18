@@ -1,0 +1,878 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% =====================================================================
+% Minimal Clean Academic Beamer Setup + Vietnamese Fonts (XeTeX/Tectonic)
+% =====================================================================
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+
+\usepackage{fontspec}
+\setsansfont{Noto Sans}
+\setmainfont{Noto Serif}
+\setmonofont{Noto Sans Mono}[Scale=0.84]
+
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,decorations.pathreplacing,calc}
+\usepackage{hyperref}
+
+\graphicspath{{../results/paper_v04/figures/}{results/paper_v04/figures/}}
+
+\definecolor{NavyPrimary}{HTML}{1B365D}
+\definecolor{TealAccent}{HTML}{2A6F97}
+\definecolor{SlateDark}{HTML}{334155}
+\definecolor{SoftBlue}{HTML}{F0F6FA}
+\definecolor{SoftAmber}{HTML}{FFFBEB}
+\definecolor{AmberBorder}{HTML}{D97706}
+\definecolor{SoftGreen}{HTML}{F0FDF4}
+\definecolor{GreenBorder}{HTML}{15803D}
+\definecolor{SoftPurple}{HTML}{F5F3FF}
+\definecolor{PurpleBorder}{HTML}{6D28D9}
+
+% Minimal clean header & footer
+\setbeamercolor{title}{fg=NavyPrimary}
+\setbeamercolor{frametitle}{fg=NavyPrimary}
+\setbeamercolor{structure}{fg=TealAccent}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{bibliography item}{\insertbiblabel}
+
+\setbeamertemplate{frametitle}{%
+  \vspace{4pt}
+  \insertframetitle\par
+  \vspace{2pt}
+  {\color{TealAccent!45}\hrule height 0.6pt}
+}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.65\paperwidth,ht=2.4ex,dp=1ex,leftskip=1.2em]{author in head/foot}%
+      \scriptsize\color{SlateDark}Trần Tuấn Dũng \quad|\quad \href{https://github.com/dungevans}{github.com/dungevans}%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.35\paperwidth,ht=2.4ex,dp=1ex,rightskip=1.2em]{date in head/foot}%
+      \hfill\scriptsize\color{SlateDark}Slide \insertframenumber{} / \inserttotalframenumber%
+    \end{beamercolorbox}%
+  }\vskip0pt
+}
+
+\newcommand{\ket}[1]{\lvert #1 \rangle}
+\newcommand{\bra}[1]{\langle #1 \rvert}
+\newcommand{\expval}[1]{\langle #1 \rangle}
+\newcommand{\ind}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+
+% =====================================================================
+\title{Lập lịch Liên kết Quang Liên vệ tinh (LISL) trên Chòm sao LEO\texorpdfstring{\\}{ }nhận biết Trễ ATP bằng Graph RL \& Mở rộng Quantum Hybrid}
+\subtitle{Báo cáo Kỹ thuật, Tiến trình \texttt{v0.1 $\to$ v0.4.0} \& Kết quả Thực nghiệm 5-Seed (\texttt{leo\_graph\_rl v0.4.0})}
+\author{Người thực hiện: \textbf{Trần Tuấn Dũng}\texorpdfstring{\\}{ }GitHub: \href{https://github.com/dungevans}{https://github.com/dungevans}}
+\date{Tháng 12 / 2026}
+
+\begin{document}
+
+% ------------------------- SLIDE 1: TITLE ----------------------------
+\begin{frame}[plain]
+  \centering
+  \vspace*{0.8cm}
+  {\small\bfseries\color{TealAccent} BÁO CÁO KỸ THUẬT \& NGHIÊN CỨU}\\
+  \vspace{0.3cm}
+  {\color{NavyPrimary}\rule{0.88\linewidth}{1.2pt}}\\[0.35cm]
+  {\Large\bfseries\color{NavyPrimary}\inserttitle}\\[0.25cm]
+  {\normalsize\color{SlateDark}\insertsubtitle}\\[0.25cm]
+  {\color{NavyPrimary}\rule{0.88\linewidth}{1.2pt}}\\[0.7cm]
+  {\normalsize Người thực hiện: \textbf{Trần Tuấn Dũng}}\\[0.2cm]
+  {\small GitHub: \href{https://github.com/dungevans}{\texttt{https://github.com/dungevans}} \quad|\quad Môi trường: \texttt{leo\_graph\_rl v0.4.0}}
+\end{frame}
+
+% ------------------------- SLIDE 2: OUTLINE --------------------------
+\begin{frame}{Nội dung trình bày}
+  \footnotesize
+  \setlength{\itemsep}{1.5pt}
+  \begin{columns}[T]
+    \begin{column}{0.48\linewidth}
+      \textbf{1. Phát biểu Bài toán \& Mô hình Toán học}
+      \begin{itemize}
+        \item Bối cảnh LISL/LCT, kênh FSO Gaussian \& \textit{ATP Thrashing}.
+        \item Động học ATP nhân quả và hệ ràng buộc tối ưu (C1--C6).
+        \item Bộ giải định tuyến Dijkstra + HiGHS LP \& tín hiệu đối ngẫu.
+        \item Hai kịch bản: \texttt{dynamic\_mesh} và \texttt{starlink\_tle}.
+      \end{itemize}
+      \vspace{0.1cm}
+      \textbf{2. Giải pháp RL (\texttt{v0.4.0}) \& Mở rộng Lượng tử}
+      \begin{itemize}
+        \item \texttt{GraphActorCritic} tách nhánh + \textbf{Edge-State Updates} ($L=3$).
+        \item Bộ giải mã tự hồi quy + PPO chuẩn hóa $L_t$ + \textbf{Set-Aware BC}.
+        \item Mở rộng tương lai: \texttt{Hybrid GNN--VQC PPO} (4--6 qubit).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\linewidth}
+      \textbf{3. Các Thuật toán Benchmark Đối chứng}
+      \begin{itemize}
+        \item Heuristic: \texttt{Greedy}, \texttt{Exact MWM}, \texttt{Persistence}, \textbf{\texttt{Lookahead Pers.}}, \texttt{Dual Greedy}.
+        \item Đối ngẫu Lagrange: \texttt{DuJo} (Gu et al., 2026).
+        \item Tối ưu toán học: \texttt{Myopic/Rolling MILP}, \texttt{Exact DP Oracle}.
+      \end{itemize}
+      \vspace{0.1cm}
+      \textbf{4. Kết quả \texttt{v0.4.0} \& Tiến trình \texttt{v0.1 $\to$ v0.4.0}}
+      \begin{itemize}
+        \item Đối chiếu chính \& Ablation 6 biến thể trên \texttt{dynamic\_mesh} (5 seeds).
+        \item Độ nhạy $\tau_{\mathrm{ATP}}$, Scaling $16\to 128$, Phân rã Độ trễ \& Exact DP ($S=6$).
+        \item Quỹ đạo thực \texttt{starlink\_tle} (5 seeds) \& Bảng tiến hóa \texttt{v0.1 $\to$ v0.4.0}.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 3: PHYSICAL CONTEXT -----------------
+\begin{frame}{1. Bối cảnh vật lý, Đồ thị 2 tầng \& Kênh FSO Gaussian}
+  \scriptsize
+  \begin{columns}[T]
+    \begin{column}{0.49\linewidth}
+      \begin{itemize}
+        \item \textbf{Đồ thị 2 tầng tách biệt:} Chòm $S$ vệ tinh mang $N$ đầu cuối laser LCT (ánh xạ $s(u) \in \{0,\dots,S-1\}$):
+          \begin{itemize}\scriptsize
+            \item $G_{\mathrm{term}}=(\mathcal{V}_{\mathrm{LCT}}, \mathcal{E})$: nơi chọn ghép cặp 1-matching (1 tia/LCT).
+            \item $G_{\mathrm{sat}}=(\mathcal{S}, \mathcal{A}_t)$: nơi định tuyến lưu lượng từ Gateway $G_{g,t}$ tới đích $D_{v,t}$ (chuyển mạch nội vệ tinh miễn ATP).
+          \end{itemize}
+        \item \textbf{Độ trễ ATP ($\tau_{\mathrm{ATP}}$) \& \textit{ATP Thrashing}:} Mỗi lần mở cạnh mới tốn $d_e$ khe khóa gương không truyền bit nào:
+          \begin{equation*}
+            d_e = \left\lceil \frac{\tau_{\mathrm{ATP}}}{\Delta t} - 10^{-12} \right\rceil, \quad (\tau_{\mathrm{ATP}}=20\text{ s},\ \Delta t=10\text{ s} \Rightarrow d_e=2)
+          \end{equation*}
+          Bộ giải từng khe (\texttt{MWM}, \texttt{DuJo}) đổi cạnh liên tục khiến tỷ lệ chiếm dụng vô ích $\rho_{\mathrm{ATP}}$ lên tới $52$--$64\%$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\linewidth}
+      \begin{itemize}
+        \item \textbf{Kênh FSO Gaussian (\texttt{orbits.py}, Gu et al. \cite{gu2026dujo}):} Dưới sai số trỏ jitter Rayleigh $\sigma_j=10\,\mu\text{rad}$ ($\theta_{\max}=\sigma_j\sqrt{-2\ln\epsilon_0}$), chùm tia mở rộng theo cự ly nghiêng $z$:
+          \begin{align*}
+            w_0 &= \frac{\lambda_0}{\pi(\theta_{\mathrm{div}}/2)}, \quad z_R = \frac{\pi w_0^2}{\lambda_0} \\
+            w(z) &= w_0\sqrt{1+(z/z_R)^2} \\
+            I(z) &= \frac{2P_t}{\pi w_0^2}\!\left(\frac{w_0}{w(z)}\right)^2 \exp\!\left(-\frac{2(\theta_{\max}z)^2}{w(z)^2}\right) \\
+            C_{\mathrm{FSO}}(z) &= (1-\epsilon_0)\frac{B}{2}\log_2\!\left(1 + \frac{(I(z) A_r \eta)^2}{2\pi e\, i_n^2}\right)
+          \end{align*}
+          Suy giảm mạnh theo khoảng cách: $4.762\text{ Gbps}$ @ $500\text{ km} \to 0.979\text{ Gbps}$ @ $2000\text{ km} \to 0.194\text{ Gbps}$ @ $3500\text{ km}$.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 4: ATP DYNAMICS ---------------------
+\begin{frame}{1.1 Động học Máy trạng thái ATP Nhân quả (\texttt{atp.py})}
+  \scriptsize
+  Tại khe $t \in \{0,\dots,T-1\}$, từ lệnh $c_{e,t}\in\{0,1\}$ và tuổi giữ $h_{e,t}\in\{0,\dots,d_e\}$ ($c_{e,-1}=0, h_{e,0}=0$):
+  \vspace{-3pt}
+  \begin{align*}
+    b_{e,t} &= c_{e,t}(1 - c_{e,t-1}) &&\text{(cờ khởi động ATP mới: khe trước chưa giữ, khe này mới mở)}\\
+    a_{e,t} &= c_{e,t}\,\ind[h_{e,t} \ge d_e] &&\text{(cờ sẵn sàng truyền tin: phải giữ đủ $d_e$ khe trước đó)}\\
+    h_{e,t+1} &= c_{e,t}\,\min(d_e,\, h_{e,t} + 1), \quad \rho_{\mathrm{ATP}} = \frac{\sum_{t,e} c_{e,t}(1-a_{e,t})}{\max(1, \sum_{t,e} c_{e,t})} &&\text{(ngắt 1 khe xóa $h\to 0$; $\rho_{\mathrm{ATP}}$ đo tỷ lệ chiếm LCT vô ích)}
+  \end{align*}
+  \vspace{-4pt}
+  \begin{center}
+  \resizebox{0.91\linewidth}{!}{%
+  \begin{tikzpicture}[
+    x=1.55cm, y=0.68cm,
+    slotbox/.style={draw=SlateDark!60, minimum width=1.36cm, minimum height=0.48cm, font=\scriptsize, align=center},
+    acq/.style={slotbox, fill=SoftAmber, draw=AmberBorder, thick},
+    ready/.style={slotbox, fill=SoftGreen, draw=GreenBorder, thick},
+    idle/.style={slotbox, fill=gray!12, draw=gray!50, dashed}
+  ]
+    \node[anchor=east, font=\bfseries\scriptsize, text=NavyPrimary] at (-0.15, 3.0) {Khe $t$};
+    \node[anchor=east, font=\bfseries\scriptsize, text=NavyPrimary] at (-0.15, 2.0) {Chọn $c_{e,t}$};
+    \node[anchor=east, font=\bfseries\scriptsize, text=NavyPrimary] at (-0.15, 1.0) {Khởi động $b_{e,t}$};
+    \node[anchor=east, font=\bfseries\scriptsize, text=NavyPrimary] at (-0.15, 0.0) {Tuổi $h_{e,t}$};
+    \node[anchor=east, font=\bfseries\scriptsize, text=NavyPrimary] at (-0.15, -1.0) {Sẵn sàng $a_{e,t}$};
+    \foreach \t in {0,1,2,3,4,5} { \node[font=\bfseries\scriptsize, text=TealAccent] at (\t*1.55 + 0.72, 3.0) {$t=\t$}; }
+    \node[acq]   at (0*1.55+0.72, 2.0) {$c=1$};
+    \node[acq]   at (1*1.55+0.72, 2.0) {$c=1$};
+    \node[ready] at (2*1.55+0.72, 2.0) {$c=1$};
+    \node[ready] at (3*1.55+0.72, 2.0) {$c=1$};
+    \node[idle]  at (4*1.55+0.72, 2.0) {$c=0$ (ngắt)};
+    \node[acq]   at (5*1.55+0.72, 2.0) {$c=1$ (lại)};
+    \node[acq]   at (0*1.55+0.72, 1.0) {$b=1$};
+    \node[slotbox] at (1*1.55+0.72, 1.0) {$b=0$};
+    \node[slotbox] at (2*1.55+0.72, 1.0) {$b=0$};
+    \node[slotbox] at (3*1.55+0.72, 1.0) {$b=0$};
+    \node[idle]  at (4*1.55+0.72, 1.0) {$b=0$};
+    \node[acq]   at (5*1.55+0.72, 1.0) {$b=1$};
+    \node[slotbox] at (0*1.55+0.72, 0.0) {$0 < 2$};
+    \node[slotbox] at (1*1.55+0.72, 0.0) {$1 < 2$};
+    \node[ready] at (2*1.55+0.72, 0.0) {$2 \ge 2$};
+    \node[ready] at (3*1.55+0.72, 0.0) {$2 \ge 2$};
+    \node[idle]  at (4*1.55+0.72, 0.0) {$2 \to 0$};
+    \node[slotbox] at (5*1.55+0.72, 0.0) {$0 < 2$};
+    \node[acq]   at (0*1.55+0.72, -1.0) {$a=0$ (0 G)};
+    \node[acq]   at (1*1.55+0.72, -1.0) {$a=0$ (0 G)};
+    \node[ready] at (2*1.55+0.72, -1.0) {$a=1$ (Truyền)};
+    \node[ready] at (3*1.55+0.72, -1.0) {$a=1$ (Truyền)};
+    \node[idle]  at (4*1.55+0.72, -1.0) {$a=0$ (Rỗi)};
+    \node[acq]   at (5*1.55+0.72, -1.0) {$a=0$ (0 G)};
+  \end{tikzpicture}}
+  \end{center}
+\end{frame}
+
+% ------------------------- SLIDE 5: PROBLEM FORMULATION --------------
+\begin{frame}{1.2 Phát biểu Bài toán Tối ưu: Tối ưu cái gì \& Ràng buộc gì?}
+  \scriptsize
+  \begin{columns}[T]
+    \begin{column}{0.43\linewidth}
+      \textbf{\color{NavyPrimary} Tối ưu cái gì? (Objective Function)}
+      \begin{itemize}
+        \item Tìm chuỗi quyết định $\{c_t\}_{t=0}^{T-1}$ và phân bổ luồng $\{x_{g,v,t}\}$ để \textbf{tối đa tổng dữ liệu truyền thành công (Gbit)}:
+        \begin{equation*}
+          \max_{\{c_t, x_t\}} \sum_{t=0}^{T-1} \Delta t \cdot \Phi_t, \quad \Phi_t = \sum_{(g,v)\in \mathcal{K}_t} x_{g,v,t}
+        \end{equation*}
+        ($\mathcal{K}_t$: các cặp $(g,v)$ liên thông qua link $a_{e,t}=1$).
+        \item \textbf{Phần thưởng RL:} Tại mỗi khe $t$ giải LP cố định (Dijkstra $1/C_{\mathrm{sat}}$):
+        \begin{equation*}
+          r_t = \frac{\Phi_t}{R_{\mathrm{ref}}} - \alpha_{\mathrm{setup}}\!\sum_e b_{e,t} - \alpha_{\mathrm{unmet}}\!\left(1 - \frac{\Phi_t}{\sum_v D_{v,t}}\right)
+        \end{equation*}
+        (chuẩn đánh giá đặt $\alpha_{\mathrm{setup}}=\alpha_{\mathrm{unmet}}=0$).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.55\linewidth}
+      \textbf{\color{NavyPrimary} Các ràng buộc (Constraints C1--C6)}
+      \begin{itemize}
+        \item \textbf{(C1) Ghép cặp 1-Matching LCT} (mỗi LCT $\le 1$ đối tác):
+          \begin{equation*}
+            \sum_{e \in \delta(u)} c_{e,t} \le 1, \quad c_{e,t}\in\{0,1\} \quad \forall u\in \mathcal{V}_{\mathrm{LCT}}
+          \end{equation*}
+        \item \textbf{(C2) Tầm nhìn thẳng LOS / trường nhìn FoR} (cấm che Trái Đất):
+          \begin{equation*}
+            c_{e,t} \le v_{e,t} \in \{0,1\} \quad \forall e\in \mathcal{E}
+          \end{equation*}
+        \item \textbf{(C3) Sẵn sàng ATP nhân quả} (phải giữ đủ $d_e$ khe liên tiếp):
+          \begin{equation*}
+            a_{e,t} = c_{e,t}\,\ind[h_{e,t} \ge d_e] \in \{0,1\}
+          \end{equation*}
+        \item \textbf{(C4) Dung lượng ISL cấp vệ tinh} (biến đối ngẫu $\mu_a \le 0$):
+          \begin{equation*}
+            \sum_{(g,v): a \in P_{g,v}} x_{g,v,t} \le C_{\mathrm{sat}}(a,t) = \sum_{e\leftrightarrow a} C_{e,t} a_{e,t}
+          \end{equation*}
+        \item \textbf{(C5) Công suất Gateway \& (C6) Nhu cầu đích:}
+          \begin{equation*}
+            \sum_{v} x_{g,v,t} \le G_{g,t},\quad \sum_{g} x_{g,v,t} \le D_{v,t},\quad x_{g,v,t}\ge 0
+          \end{equation*}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 6: DUAL & SCENARIOS -----------------
+\begin{frame}{1.3 Tín hiệu Đối ngẫu LP, Không gian Quan sát \& 2 Kịch bản}
+  \scriptsize
+  \begin{columns}[T]
+    \begin{column}{0.49\linewidth}
+      \textbf{\color{NavyPrimary} Tín hiệu Đối ngẫu LP \& Quan sát (\texttt{OBS\_VERSION=3})}
+      \begin{itemize}
+        \item \textbf{Giá tắc nghẽn (\texttt{price}):} $\lambda_{e,t} = \max(-\mu_{ij}, -\mu_{ji}, 0) \in [0,1]$ cho link $a_{e,t}=1$.
+        \item \textbf{Tiềm năng ứng viên ($\psi_{e,t}$)} cho link chưa sẵn sàng:
+          \begin{equation*}
+            \psi_{e,t} = \begin{cases}
+              \min\!\big(1,\, \sum_{a \in P_{\mathrm{SP}}(i,j)} \lambda_{a,t}\big), & i,j \text{ cùng TP} \\
+              1.0, & \text{khác TP, } G^{\mathrm{res}}, D^{\mathrm{unmet}}>0 \\
+              0.0, & \text{ngược lại}
+            \end{cases}
+          \end{equation*}
+        \item \textbf{Đặc trưng bất biến quy mô (chia \texttt{rate\_scale}):}
+          Node $5$d (\texttt{gw, dem, port, deg, is\_gw}); Edge $11$d (\texttt{vis, cap, atp\_prog, prev, delay, price, price\_obs, future\_vis(12), ready\_kept, pot, load}); Global $5$d; \texttt{terminal\_satellite}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\linewidth}
+      \textbf{\color{NavyPrimary} Hai kịch bản thực nghiệm}
+      \begin{itemize}
+        \item \textbf{1) \texttt{dynamic\_mesh}} ($S=16..128$, $T=60$, $\Delta t=10\text{ s}$, $\tau_{\mathrm{ATP}}=20\text{ s}$):
+          \begin{itemize}\scriptsize
+            \item 2 mặt phẳng $p=\lfloor S/2\rfloor$, 3 loại cạnh tranh chấp cùng LCT: \texttt{intra} ($50\%$ ngắt $14/20$, 6--9.5G), \texttt{inter} ($11/16$, 9--14G), \texttt{chord} ($10/18$, 10--15G).
+            \item 2 gateway $\{0, p\}$ ($22\pm 2\text{ G}$); điểm nóng 3 vệ tinh nhảy $+3$ mỗi 15 khe ($+6.5\text{ G}$).
+          \end{itemize}
+        \item \textbf{2) \texttt{starlink\_tle}} (24 vệ tinh Starlink thực từ SGP4, 2 mặt phẳng):
+          \begin{itemize}\scriptsize
+            \item Gắn cổng \texttt{intra\_inter\_split}, 2 gateway \texttt{top\_degree}.
+            \item Kênh \textbf{FSO Gaussian} suy hao jitter ($\sigma_j=10\,\mu\text{rad}, P_t=20\text{ W}, B=1\text{ GHz}$): $C_{\mathrm{FSO}}(L)=\frac{1}{2}B\log_2(1+\mathrm{SNR}(L)/2)$ ($4.76\text{ G}$ @ $500\text{ km} \to 0.19\text{ G}$ @ $3500\text{ km}$).
+            \item Tải \textbf{\texttt{geo\_hotspot}} (6 hub), chia 24h xen kẽ (\texttt{train=16, val=6, test=10}).
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 7: GRAPH ACTOR-CRITIC ---------------
+\begin{frame}{2. Giải pháp RL: Kiến trúc \texttt{GraphActorCritic} (\texttt{v0.4.0})}
+  \begin{center}
+  \resizebox{0.96\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.5cm and 0.55cm,
+    box/.style={draw=NavyPrimary, fill=SoftBlue, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=4pt},
+    gnn/.style={draw=TealAccent, fill=white, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=4pt},
+    critic/.style={draw=AmberBorder, fill=SoftAmber, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=4pt},
+    dec/.style={draw=GreenBorder, fill=SoftGreen, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=4pt},
+    arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+  ]
+    \node[box, text width=2.35cm] (inp) {\textbf{Quan sát $o_t$}\\Node $(N,5)$\\Edge $(E,11)$\\Mask $v_t$, \texttt{sat\_ids}};
+    \node[gnn, right=0.65cm of inp, yshift=1.18cm, text width=3.85cm] (a_enc) {\textbf{Actor Graph Encoder (\texttt{v0.4.0})}\\ \texttt{node\_in, edge\_in} (SiLU)\\$L=3$ tầng \texttt{\_GraphLayer} +\\ \textbf{Edge-State Updates} $E^{(l+1)}$};
+    \node[gnn, right=0.5cm of a_enc, text width=3.45cm] (eh) {\textbf{Edge Representation}\\$\mathrm{ctx}=[\bar{h}_{\mathrm{node}}, \bar{h}_{\mathrm{edge}}, g_t]$\\$e_h = \mathrm{MLP}([h_u+h_v, |h_u-h_v|,$\\$E^{(L)}, \mathrm{ctx}]) \to (b_e, q_e, k_e)$};
+    \node[dec, right=0.5cm of eh, text width=3.55cm] (ar) {\textbf{AR Decoder / \texttt{--no-ar}}\\ \textit{AR:} $S_k = \frac{1}{\lfloor N/2\rfloor}\sum_{j<k} k_{p_j}$\\$z_e^{(k)} = b_e + q_e^\top S_k / \sqrt{H}$\\ \textit{Hoặc Set-BC} (\texttt{starlink\_tle})};
+    \node[critic, right=0.65cm of inp, yshift=-1.2cm, text width=3.85cm] (c_enc) {\textbf{Critic Encoder (Tách biệt)}\\ \texttt{v\_node\_in, v\_edge\_in}\\$1$ tầng \texttt{\_GraphLayer} độc lập};
+    \node[critic, right=0.5cm of c_enc, text width=3.45cm] (vh) {\textbf{Critic Value Head}\\$\mathrm{ctx}_V=[\bar{h}^V_{\mathrm{node}}, \bar{h}^V_{\mathrm{edge}}, g_t]$\\$\mathrm{MLP}(\mathrm{ctx}_V) \to V(o_t) \in \R$};
+    \node[critic, right=0.5cm of vh, text width=3.55cm, fill=white, dashed] (clip) {\textbf{Tách Gradient Clip}\\ \texttt{clip\_grad\_norm\_(actor, 0.5)}\\ \texttt{clip\_grad\_norm\_(critic, 0.5)}};
+
+    \draw[arr] (inp.east) -- ++(0.3,0) |- (a_enc.west);
+    \draw[arr] (inp.east) -- ++(0.3,0) |- (c_enc.west);
+    \draw[arr] (a_enc) -- (eh);
+    \draw[arr] (eh) -- (ar);
+    \draw[arr] (c_enc) -- (vh);
+    \draw[arr, dashed] (ar.south) -- (clip.north);
+    \draw[arr, dashed] (vh.east) -- (clip.west);
+  \end{tikzpicture}}
+  \end{center}
+  \footnotesize
+  \textbf{Các cải tiến cốt lõi giúp học ổn định \& GNN vượt MLP trên mọi quy mô (\texttt{v0.3.0 $\to$ v0.4.0}):}
+  \begin{itemize}
+    \item \textbf{Tách Critic + Clip độc lập (\texttt{v0.3.0}):} Ngăn gradient MSE của Critic (lớn gấp $44\times$--$1000\times$) chiếm trọn \texttt{clip\_grad\_norm\_}.
+    \item \textbf{Khởi tạo trực giao nhỏ \& Disjoint-Union Batching:} \texttt{edge\_query/key} (\texttt{0.1}), \texttt{edge\_score/stop} (\texttt{0.01}) $\Rightarrow \mathrm{KL}_0 = 2.52\times 10^{-7}$.
+    \item \textbf{Nâng cấp \texttt{v0.4.0} ($L=3$ + Edge-State Updates + Set-Aware BC):} Cạnh mang trạng thái cập nhật $E_e^{(l+1)}$ qua từng tầng truyền tin $\Rightarrow$ \textbf{Graph PPO vượt MLP PPO ở cả $S=16, 32, 64, 128$} (\texttt{55/55} unit tests pass).
+  \end{itemize}
+\end{frame}
+
+% ------------------------- SLIDE 8A: GRAPH LAYER ---------------------
+\begin{frame}{2.1 Tầng \texttt{\_GraphLayer} với Router Pooling \& Edge-State Updates (\texttt{v0.4.0})}
+  \scriptsize
+  Mỗi tầng $l \in \{0,1,2\}$ cập nhật đồng thời biểu diễn nút đầu cuối $X^{(l)} \in \R^{N\times H}$ và cạnh $E^{(l)} \in \R^{E\times H}$ ($H=64$):
+  \begin{enumerate}
+    \item \textbf{Pre-Normalization} trên cả nút và cạnh (ổn định phổ kích hoạt khi mở rộng quy mô $32 \to 256$ LCT):
+      \begin{equation*}
+        h_i = \mathrm{LayerNorm}(X_i^{(l)}), \qquad \tilde{E}_e = \mathrm{LayerNorm}(E_e^{(l)})
+      \end{equation*}
+    \item \textbf{Thông điệp liên vệ tinh (ISL) có mặt nạ tầm nhìn} (cô lập cạnh bị che khuất ngay trong message passing):
+      \begin{equation*}
+        m_e = \mathrm{MLP}_{\mathrm{msg}}\!\big([h_u + h_v,\; |h_u - h_v|,\; \tilde{E}_e]\big) \cdot v_{e,t}, \qquad
+        m_i^{\mathrm{ISL}} = \frac{\sum_{e\in\delta(i)} m_e}{\max\!\big(1,\, \sum_{e\in\delta(i)} v_{e,t}\big)}
+      \end{equation*}
+    \item \textbf{Intra-Satellite Router Pooling (\texttt{v0.3.0}):} Gộp trạng thái các LCT trên cùng vệ tinh $s(i)$ vốn bị đứt trên đồ thị đầu cuối:
+      \begin{equation*}
+        m_i^{\mathrm{sat}} = \frac{1}{|V_{s(i)}|} \sum_{j \in V_{s(i)}} h_j
+      \end{equation*}
+    \item \textbf{Cập nhật nút LayerScale Residual} (Touvron et al., 2021 \cite{touvron2021layerscale}) với hệ số khởi đầu $\gamma_X^{(0)} = 0.2$:
+      \begin{equation*}
+        X_i^{(l+1)} = X_i^{(l)} + \gamma_X \odot \mathrm{MLP}_{\mathrm{upd}}^X\!\big([h_i,\; m_i^{\mathrm{ISL}},\; m_i^{\mathrm{sat}}]\big)
+      \end{equation*}
+    \item \textbf{Cập nhật trạng thái cạnh (\texttt{Edge-State Update}, mới \texttt{v0.4.0}):} Giúp thông tin ATP \& cạnh tranh LCT lan truyền đa chặng trực tiếp trên cạnh:
+      \begin{equation*}
+        E_e^{(l+1)} = E_e^{(l)} + \gamma_E \odot \mathrm{MLP}_{\mathrm{upd}}^E\!\big([\tilde{E}_e,\; h_u + h_v,\; |h_u - h_v|,\; m_e]\big), \qquad \gamma_E^{(0)} = 0.2
+      \end{equation*}
+  \end{enumerate}
+\end{frame}
+
+% ------------------------- SLIDE 8B: AR DECODER & NO-AR --------------
+\begin{frame}{2.2 Bộ giải mã Tự hồi quy có Mặt nạ \& Biến thể \texttt{--no-ar}}
+  \scriptsize
+  \setlength{\abovedisplayskip}{2pt}
+  \setlength{\belowdisplayskip}{2pt}
+  \setlength{\itemsep}{1pt}
+  \begin{columns}[T]
+    \begin{column}{0.53\linewidth}
+      \textbf{\color{NavyPrimary} Autoregressive Masked Matching (\texttt{use\_ar=True})}
+      \begin{itemize}
+        \item \textbf{Biểu diễn cạnh phụ thuộc ngữ cảnh toàn cục:}
+          \begin{align*}
+            \mathrm{ctx} &= [\bar{h}_{\mathrm{node}},\, \bar{h}_{\mathrm{edge}},\, g_t] \\
+            e_h &= \mathrm{MLP}_{\mathrm{head}}\!\big([h_u+h_v,\, |h_u-h_v|,\, E_e^{(L)},\, \mathrm{ctx}]\big)
+          \end{align*}
+          Chiếu $e_h$ thành $b_e \in \R$ (điểm cơ sở), $q_e \in \R^H$ (truy vấn), $k_e \in \R^H$ (khóa).
+        \item \textbf{Vector tóm tắt tập ghép cặp đã chọn tại bước $k$:}
+          \begin{equation*}
+            S_k = \frac{1}{\max(1, \lfloor N/2 \rfloor)} \sum_{j=0}^{k-1} k_{p_j} \in \R^H \quad (S_0 = \mathbf{0})
+          \end{equation*}
+        \item \textbf{Chấm điểm cạnh \& Mặt nạ 1-Matching $M^{(k)}$:}
+          \begin{equation*}
+            z_e^{(k)} = b_e + \frac{q_e^\top S_k}{\sqrt{H}}, \qquad z_e^{(k)} \leftarrow -10^9 \;\text{ nếu }\; e \notin M^{(k)}
+          \end{equation*}
+        \item \textbf{Xử lý nút \texttt{STOP} \& ép ghép cực đại (\texttt{force\_maximal}):}
+          \begin{equation*}
+            z_{\mathrm{STOP}}^{(k)} = \mathrm{MLP}_{\mathrm{stop}}([\mathrm{ctx}, S_k, \tfrac{k}{\lfloor N/2\rfloor}]),\; \leftarrow -10^9 \text{ nếu } M^{(k)}\neq\emptyset
+          \end{equation*}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\linewidth}
+      \textbf{\color{NavyPrimary} Chuyển tiếp Không gian hành động \& \texttt{--no-ar} (\texttt{v0.4.0})}
+      \begin{itemize}
+        \item \textbf{Log-prob chính xác của chuỗi chọn $p_0,\dots,p_{K-1},\mathrm{STOP}$:}
+          \begin{equation*}
+            \log\pi_\theta(c_t|o_t) = \sum_{k=0}^{K} \log\,\mathrm{softmax}\big(z^{(k)}\big)_{p_k}
+          \end{equation*}
+          Đảm bảo mọi mẫu lấy từ $\pi_\theta$ luôn thỏa mãn (C1)+(C2) với \texttt{nonmaximal = 0.0}.
+        \item \textbf{Công tắc giải mã một lần (\texttt{--no-ar}, mới \texttt{v0.4.0}):}
+          Đặt $q_e \equiv \mathbf{0}$ sao cho điểm cạnh chỉ phụ thuộc $b_e$ (tính 1 lần ở $O(E)$), sau đó vòng lặp chỉ còn bước che mặt nạ $M^{(k)}$ siêu nhẹ!
+        \item \textbf{Kết quả kiểm chứng (\texttt{dynamic\_mesh}, 5 seeds):}
+          \texttt{No AR} đạt $9980.3 \pm 746.0\text{ Gbit}$ vs \texttt{Full AR} $9965.4 \pm 435.5\text{ Gbit}$ $\Rightarrow$ ở $S=16$, GNN + mặt nạ đã đóng góp phần lớn sức mạnh, còn AR tăng thêm độ ổn định (giảm $\text{std}$ $746 \to 435$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 9: PPO + GAE + SET-BC ---------------
+\begin{frame}{2.3 Huấn luyện PPO + GAE \& Order-Invariant Set-Aware Causal BC (\texttt{v0.4.0})}
+  \scriptsize
+  \setlength{\abovedisplayskip}{2pt}
+  \setlength{\belowdisplayskip}{2pt}
+  \setlength{\itemsep}{1pt}
+  \begin{itemize}
+    \item \textbf{GAE tôn trọng truncation} (Schulman et al., 2016 \cite{schulman2016gae}): Tại khe kết thúc bị cắt $t=T$ (\texttt{truncated=True}), bootstrap $V_{\mathrm{next}}=V(o_T)$ trên hình học cuối thay vì ép $0$:
+      \begin{equation*}
+        \delta_t = r_t + \gamma V_{\mathrm{next}} - V(o_t), \qquad \hat{A}_t = \delta_t + \gamma\lambda_{\mathrm{GAE}}\,(1-d_t^{\mathrm{cut}})\hat{A}_{t+1} \quad (\gamma=0.99,\; \lambda_{\mathrm{GAE}}=0.95)
+      \end{equation*}
+    \item \textbf{Chuẩn hóa tỷ số PPO theo số bước chọn $L_t$} (ngăn bùng nổ $\rho_t$ khi số cạnh $L_t$ tăng tuyến tính theo quy mô $S: 16 \to 128$):
+      \begin{equation*}
+        L_t = \max\big(1,\, |\text{choices}_t| - \ind[\text{force\_maximal}]\big), \quad
+        \Delta\ell_t = \frac{\log\pi_\theta(c_t|o_t) - \log\pi_{\theta_{\mathrm{old}}}(c_t|o_t)}{L_t}, \quad
+        \rho_t = \exp\!\big(\mathrm{clamp}(\Delta\ell_t, -10, 10)\big)
+      \end{equation*}
+    \item \textbf{Hàm mất mát PPO-Clip + Value Clip} (Schulman et al., 2017 \cite{schulman2017ppo}), kèm \texttt{approx\_kl} early stopping ($\text{target\_kl}\in\{0.03, 0.01\}$):
+      \begin{equation*}
+        \mathcal{L}_{\mathrm{total}} = -\E\big[\min(\rho_t\hat{A}_t,\; \mathrm{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t)\big] + c_{\mathrm{vf}}\mathcal{L}_{\mathrm{VF\_CLIP}} - c_{\mathrm{ent}}\,\E\!\left[\frac{H(\pi_\theta)}{L_t}\right]
+      \end{equation*}
+    \item \textbf{Order-Invariant Set-Aware Causal BC (\texttt{v0.4.0} cho \texttt{starlink\_tle}):} Thay vì bắt chước một thứ tự liệt kê ngẫu nhiên của tập ghép cặp teacher $\mathcal{M}_t^*$ (gây lệch gradient), mỗi epoch lấy hoán vị $\pi \sim \mathrm{Perm}(\mathcal{M}_t^*)$ và tối thiểu hóa NLL trên \emph{toàn bộ tập cạnh teacher còn lại} $\mathcal{M}_{\ge k}^*$ (tính qua \texttt{logsumexp} trong $O(S)$):
+      \begin{equation*}
+        \mathcal{L}_{\mathrm{Set\text{-}BC}}(\theta_\pi) = -\E_{(o_t, \mathcal{M}_t^*),\, \pi \sim \mathrm{Perm}(\mathcal{M}_t^*)}\!\left[\frac{1}{|\mathcal{M}_t^*|}\sum_{k=0}^{|\mathcal{M}_t^*|-1} \log \sum_{e \in \mathcal{M}_{\ge k}^*} \pi_{\theta_\pi}\!\big(e \mid o_t, S_k(\pi_{<k})\big)\right]
+      \end{equation*}
+      kèm MSE Critic từ teacher nhân quả \texttt{rolling\_milp} ($15$ epoch Actor + $35$ epoch Critic trên tập \texttt{train}), giúp \texttt{Graph PPO} trên \texttt{starlink\_tle} tăng $+125.5\text{ Gbit}$ ($\mathbf{2542.6 \to 2668.1\text{ Gbit}}$).
+  \end{itemize}
+\end{frame}
+
+% ------------------------- SLIDE 10: QUANTUM HYBRID ARCHITECTURE -----
+\begin{frame}{2.4 Mở rộng Lượng tử: Kiến trúc Lai \texttt{Hybrid Scale-Invariant GNN--VQC PPO}}
+  \footnotesize
+  \textbf{Vì sao chọn Hybrid GNN--VQC thay vì VQC thuần?} VQC thuần bị khóa số qubit theo số cạnh $E$ ($40..320$) và rơi vào \textit{Barren Plateaus} ($\Var[\nabla]\in O(2^{-cn})$ khi $n\ge 20$, Cerezo et al., 2024 \cite{cerezo2024bp}). GNN cổ điển giải quyết bất biến quy mô, còn VQC nông $n=4$--$6$ qubit đảm nhận ánh xạ chính sách SWaP siêu gọn.
+  \vspace{2pt}
+  \begin{center}
+  \resizebox{0.96\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.45cm and 0.55cm,
+    cls/.style={draw=NavyPrimary, fill=SoftBlue, rounded corners=3pt, thick, font=\footnotesize, align=center, inner sep=4pt},
+    quant/.style={draw=PurpleBorder, fill=SoftPurple, rounded corners=3pt, thick, font=\footnotesize, align=center, inner sep=4pt},
+    outbox/.style={draw=GreenBorder, fill=SoftGreen, rounded corners=3pt, thick, font=\footnotesize, align=center, inner sep=4pt},
+    crit/.style={draw=AmberBorder, fill=SoftAmber, rounded corners=3pt, thick, font=\footnotesize, align=center, inner sep=4pt},
+    arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+  ]
+    \node[cls, text width=2.4cm] (inQ) {\textbf{Quan sát $o_t$}\\ \texttt{ATPLaserEnv}\\($S=16\dots 128$)};
+    \node[cls, right=0.5cm of inQ, text width=3.4cm] (gnnQ) {\textbf{Cổ điển: \texttt{\_GraphLayer}}\\2 tầng MP + Router Pool\\$\to$ nén vector đặc trưng $z_e \in \R^n$};
+    \node[quant, right=0.5cm of gnnQ, text width=4.0cm] (vqcQ) {\textbf{Lượng tử: VQC Policy Head}\\ $n=4$--$6$ qubit, $L=2$--$3$ tầng\\ \textit{Data Re-uploading} + CNOT\\Đo $\expval{Z_k}\to$ điểm cạnh / context};
+    \node[outbox, right=0.5cm of vqcQ, text width=3.0cm] (decQ) {\textbf{Masked Matching}\\Chuỗi $p_0, \dots, \text{STOP}$\\(\texttt{force\_maximal})};
+    \node[crit, below=0.5cm of vqcQ, text width=6.8cm] (critQ) {\textbf{Critic Cổ điển tách biệt $V_\phi(o_t)$} (bỏ khi suy luận trên vệ tinh)\\Huấn luyện mặt đất (Ground QRL Training) $\to$ suy luận nhẹ trên phần cứng SWaP};
+    \draw[arr] (inQ) -- (gnnQ);
+    \draw[arr] (gnnQ) -- (vqcQ);
+    \draw[arr] (vqcQ) -- (decQ);
+    \draw[arr, dashed] (inQ.south) |- (critQ.west);
+  \end{tikzpicture}}
+  \end{center}
+  \textbf{Main Contributions khi theo hướng Quantum Lai:} (1) Giải bài toán thực tế ATP-aware LISL (vượt tầm \texttt{QRL-SR}, Kim et al., 2025 \cite{kim2025qrlsr}); (2) Mô hình QRL đầu tiên khái quát hóa \textit{zero-shot} $16 \to 128$ vệ tinh; (3) So sánh \textit{Matched-Parameter} (hiệu quả tham số SWaP); (4) Định lượng suy giảm dưới nhiễu NISQ \& shot noise.
+\end{frame}
+
+% ------------------------- SLIDE 11: QUANTUM CIRCUIT DETAILS ---------
+\begin{frame}{2.5 Chi tiết Mạch Lượng tử Biến phân (VQC 4-Qubit) \& Cơ chế Toán học}
+  \begin{center}
+  \resizebox{0.96\linewidth}{!}{%
+  \begin{tikzpicture}[
+    x=1.0cm, y=0.78cm,
+    enc/.style={draw=TealAccent, fill=SoftGreen, thick, minimum width=1.42cm, minimum height=0.54cm, font=\scriptsize, align=center},
+    rot/.style={draw=NavyPrimary, fill=SoftBlue, thick, minimum width=1.75cm, minimum height=0.54cm, font=\scriptsize, align=center},
+    meas/.style={draw=AmberBorder, fill=SoftAmber, thick, minimum width=0.9cm, minimum height=0.54cm, font=\scriptsize, align=center},
+    arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+  ]
+    \foreach \q/\lbl in {3/q_0, 2/q_1, 1/q_2, 0/q_3} {
+      \node[anchor=east, font=\small] at (-0.15, \q) {$\ket{0}_{\lbl}$};
+      \draw[thick, SlateDark!70] (-0.05, \q) -- (12.1, \q);
+    }
+    % Layer 1
+    \foreach \q/\i in {3/0, 2/1, 1/2, 0/3} {
+      \node[enc] at (1.05, \q) {$R_y(\lambda_{1,\i} z_{\i})$};
+      \node[rot] at (3.0, \q) {$R_y(\theta_{1,\i})R_z(\phi_{1,\i})$};
+    }
+    % Ring CNOTs layer 1
+    \draw[thick, NavyPrimary] (4.15, 3) -- (4.15, 2); \fill[NavyPrimary] (4.15, 3) circle (2.1pt); \draw[thick, NavyPrimary] (4.15, 2) circle (4.5pt);
+    \draw[thick, NavyPrimary] (4.35, 2) -- (4.35, 1); \fill[NavyPrimary] (4.35, 2) circle (2.1pt); \draw[thick, NavyPrimary] (4.35, 1) circle (4.5pt);
+    \draw[thick, NavyPrimary] (4.55, 1) -- (4.55, 0); \fill[NavyPrimary] (4.55, 1) circle (2.1pt); \draw[thick, NavyPrimary] (4.55, 0) circle (4.5pt);
+    \draw[thick, NavyPrimary] (4.75, 0) -- (4.75, 3); \fill[NavyPrimary] (4.75, 0) circle (2.1pt); \draw[thick, NavyPrimary] (4.75, 3) circle (4.5pt);
+
+    \node[fill=white, draw=SlateDark!30, rounded corners=2pt, inner sep=2.5pt, align=center, font=\bfseries\scriptsize, text=TealAccent] at (5.48, 1.5) {Lặp\\$L$ tầng};
+
+    % Layer L
+    \foreach \q/\i in {3/0, 2/1, 1/2, 0/3} {
+      \node[enc] at (7.05, \q) {$R_y(\lambda_{L,\i} z_{\i})$};
+      \node[rot] at (9.0, \q) {$R_y(\theta_{L,\i})R_z(\phi_{L,\i})$};
+    }
+    \draw[thick, NavyPrimary] (10.15, 3) -- (10.15, 2); \fill[NavyPrimary] (10.15, 3) circle (2.1pt); \draw[thick, NavyPrimary] (10.15, 2) circle (4.5pt);
+    \draw[thick, NavyPrimary] (10.35, 2) -- (10.35, 1); \fill[NavyPrimary] (10.35, 2) circle (2.1pt); \draw[thick, NavyPrimary] (10.35, 1) circle (4.5pt);
+    \draw[thick, NavyPrimary] (10.55, 1) -- (10.55, 0); \fill[NavyPrimary] (10.55, 1) circle (2.1pt); \draw[thick, NavyPrimary] (10.55, 0) circle (4.5pt);
+
+    % Readout
+    \foreach \q/\i in {3/0, 2/1, 1/2, 0/3} {
+      \node[meas] at (11.45, \q) {$\expval{Z_{\i}}$};
+    }
+    \node[draw=PurpleBorder, fill=SoftPurple, rounded corners=3pt, thick, align=center, font=\scriptsize, text width=3.1cm]
+      (post) at (14.2, 1.5) {\textbf{Đọc \& Cập nhật PPO}\\Logit $b_e = \sum_k w_k \expval{Z_k}$\\Tối ưu $(\theta,\phi,\lambda,w)$\\bằng Parameter-Shift /\\Adjoint Diff (PennyLane)};
+    \draw[arr] (12.1, 2.1) -- (12.6, 2.1);
+    \draw[arr] (12.1, 0.9) -- (12.6, 0.9);
+    \draw[decorate, decoration={brace, amplitude=4pt}, thick, TealAccent]
+      (0.25, 3.5) -- (4.85, 3.5) node[midway, above=4pt, font=\scriptsize, text=TealAccent] {1 khối Data Re-uploading + Ring Entanglement};
+  \end{tikzpicture}}
+  \end{center}
+  \footnotesize
+  \vspace{-4pt}
+  \begin{columns}[T]
+    \begin{column}{0.49\linewidth}
+      \begin{itemize}
+        \item \textbf{Biểu diễn Chuỗi Fourier} (Schuld et al., PRA 2021 \cite{schuld2021encoding}): Tái nạp dữ liệu $L$ lần cho phép biểu diễn hàm đa tần số:
+          $f_{\theta}(z) = \sum_{\omega \in \Omega} c_\omega(\theta) e^{i\omega^\top z}$ (một lần mã hóa chỉ cho bậc 1).
+        \item \textbf{Output Scaling} (Skolik et al., Quantum 2022 \cite{skolik2022gym}): Nhân $w_k \in \R$ phá giới hạn $[-1,1]$ của phép đo Pauli $Z$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\linewidth}
+      \begin{itemize}
+        \item \textbf{Parameter-Shift Rule} (Jerbi et al., NeurIPS 2021 \cite{jerbi2021pqc}; Meyer et al., ICML 2023 \cite{meyer2023decoding}): Tính đạo hàm chính xác trên chip lượng tử:
+          $\frac{\partial \expval{O}}{\partial \theta_k} = \frac{1}{2}\big[\expval{O}_{\theta_k + \frac{\pi}{2}} - \expval{O}_{\theta_k - \frac{\pi}{2}}\big]$.
+        \item \textbf{Độ phức tạp phần cứng:} $n=4$--$6$ qubit, $\sim 24$--$48$ tham số xoay, thời gian chạy mạch QPU thực cỡ $\mu\text{s}$ ($\ll \Delta t = 10\text{ s}$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 12: BENCHMARKS PART 1 ---------------
+\begin{frame}{3. Các Thuật toán Benchmark (1/2): Heuristic, Lookahead \& DuJo}
+  \scriptsize
+  Tất cả baseline chạy trên \textbf{cùng hàm chuyển ATP + HiGHS LP} để đảm bảo đối chứng công bằng (\texttt{baselines.py}, \texttt{dujo.py}):
+  \begin{itemize}
+    \item \textbf{\texttt{Greedy} \& \texttt{Exact MWM}} (Blossom — Edmonds, 1965 \cite{edmonds1965blossom}): Giải $\max_{M}\sum_{e\in M} C_{e,t}$ mỗi khe. Vì nhạy dao động nhỏ $\pm 15\%$ của $C_{e,t}$, \texttt{Exact MWM} đảo ghép cặp liên tục ($\rho_{\mathrm{ATP}}=52.0\%$, thua cả \texttt{Greedy}: $3572.8$ vs $4460.2\text{ Gbit}$).
+    \item \textbf{\texttt{Persistence}:} Giữ tối đa các cạnh đang chọn ở khe trước ($c_{e,t-1}=1, v_{e,t}=1$) rồi mới ghép thêm ($\rho_{\mathrm{ATP}}=15.8\%$, nhưng giữ cả cạnh không tải).
+    \item \textbf{\texttt{Lookahead Persistence} (\texttt{v0.4.0} -- baseline nhân quả mạnh nhất):} Chỉ giữ cạnh khi tầm nhìn liên tục $L_{e,t}^{\mathrm{vis}}$ vượt thời gian ATP còn lại $d_e^{\mathrm{rem}}$ và vẫn hữu dụng ($u_{e,t}$):
+      \begin{equation*}
+        \mathrm{keep}(e) = c_{e,t-1}\,\ind\!\big[L_{e,t}^{\mathrm{vis}} > d_e^{\mathrm{rem}} \wedge u_{e,t}\big], \qquad
+        \mathrm{score}(e) = \frac{C_{e,t}\,\big(1 + \mathrm{signal}_e\big)\,\big(L_{e,t}^{\mathrm{vis}} / H_{\mathrm{vis}}\big)}{1 + d_e^{\mathrm{rem}}}
+      \end{equation*}
+      với $d_e^{\mathrm{rem}}=\max(0, d_e - h_{e,t}\cdot c_{e,t-1})$ và $u_{e,t} = (h_{e,t} < d_e) \lor (\mathrm{load}_{e,t-1}>10^{-3}) \lor (\lambda_{e,t-1}>10^{-3})$. Đạt \textbf{$8911.8\text{ Gbit}$} ($0.06\text{ ms}$).
+    \item \textbf{\texttt{Dual Greedy}:} Giải phóng cạnh rỗi và chấm điểm $\mathrm{score}(e)=\frac{C_{e,t}(1+\mathrm{signal}_e)(0.5+0.5\bar{v}_{e,t:t+12})}{1+r_e}$ ($8352.8\text{ Gbit}$).
+    \item \textbf{\texttt{DuJo}} (Gu et al., 2026 \cite{gu2026dujo}): Phân rã đối ngẫu Lagrange bằng Polyak subgradient $\Lambda \leftarrow [\Lambda + \eta_k(q_x - r_c)]_+$ trên $g(\Lambda)$. Thắng tuyệt đối khi $d_e=0$ ($19720.2\text{ Gbit}$), nhưng sụp đổ khi có ATP $d_e=2$ ($6553.6\text{ Gbit}$, $336.7$ starts, $\rho_{\mathrm{ATP}}=63.7\%$).
+  \end{itemize}
+\end{frame}
+
+% ------------------------- SLIDE 13: BENCHMARKS PART 2 ---------------
+\begin{frame}{3.1 Các Thuật toán Benchmark (2/2): MILP (HiGHS) \& Exact DP Oracle}
+  \scriptsize
+  Cài đặt trong \texttt{milp.py} (HiGHS MILP — Huangfu \& Hall, 2018 \cite{huangfu2018highs}) và \texttt{oracle.py}:
+  \begin{itemize}
+    \item \textbf{Công thức MILP trên cửa sổ trượt $\tau \in \{0,\dots,W-1\}$ từ $t_0$:}
+      \begin{equation*}
+        \max_{c,a,f,y} \sum_{\tau=0}^{W-1}\sum_{(g,v)} \Delta t \cdot y_{g,v,\tau} \qquad \text{s.t. 1-Matching, MCF bảo toàn luồng, và tuyến tính hóa ATP chính xác:}
+      \end{equation*}
+      \vspace{-6pt}
+      \begin{equation*}
+        a_{e,\tau} = 0 \ \ (\tau < d_e - h_{e,t_0}), \qquad\qquad a_{e,\tau} \le c_{e,\ell} \ \ \forall \ell \in [\max(0, \tau - d_e),\, \tau] \quad (\text{không cần biến nguyên cho } a_{e,\tau})
+      \end{equation*}
+    \item \textbf{Các biến thể MILP \& Oracle đối chứng:}
+      \begin{itemize}
+        \item \textbf{\texttt{Myopic MILP}} ($W=1$, \texttt{ignore\_atp=True}): Tối ưu 1 khe tức thời ($7756.1\text{ Gbit}$; từng làm teacher BC ở \texttt{v0.3.0}).
+        \item \textbf{\texttt{Rolling MILP (Causal)}} ($W=4$, \texttt{forecast\_mode='hold'}): Biết hình học quỹ đạo $W=4$ khe, giữ tải $(G_{t_0}, D_{t_0})$ bất biến (0\% rò rỉ tải tương lai). Hạn chế: bị chặn ở $W=4$ nên khi $d_e=5$ ($\tau_{\mathrm{ATP}}=50\text{ s}$) không thấy link hoàn thành ATP!
+        \item \textbf{\texttt{Clairvoyant Rolling MILP}} ($W=4$, biết tải tương lai): Cận trên ngoại tuyến ($11921.8\text{ Gbit}$).
+        \item \textbf{\texttt{Exact DP Oracle}}: Quy hoạch động vét cạn trên đồ thị nhỏ ($S=6, T=5, E\le 8$) kiểm chứng cận tối ưu toàn cục ($100\%$).
+      \end{itemize}
+  \end{itemize}
+  \vspace{2pt}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Đặc tính} & \textbf{Greedy / MWM / DuJo} & \textbf{Lookahead / Dual Greedy} & \textbf{Rolling MILP ($W=4$)} & \textbf{Graph PPO (Ours)} \\
+    \midrule
+    Nhân quả? / Nhận ATP? & Có / Không & Có / Nhận biết cục bộ & Có / Chính xác trong $W$ & Có / Học qua $V(o_t)$ vô hạn chân trời \\
+    Tối ưu đa đường / Độ trễ & MWM hoặc Dual / 0.04--140 ms & Heuristic / 0.04--0.06 ms & Exact MCF / \textbf{205.3 ms} (nổ ở $S\ge 64$) & Fixed LP / \textbf{3.18--7.11 ms} (mở rộng $S=128$) \\
+    \bottomrule
+  \end{tabular}}
+\end{frame}
+
+% ------------------------- SLIDE 14: RESULTS 1 MAIN + PARETO ---------
+\begin{frame}{4. Kết quả 1: Đối chiếu Chính trên \texttt{dynamic\_mesh} ($S=16$, 5 seeds)}
+  \begin{columns}[T]
+    \begin{column}{0.53\linewidth}
+      \scriptsize
+      \textbf{Bảng tổng hợp 10 trace test (RL 5 seeds \texttt{2026--2030}, \texttt{v0.4.0}):}
+      \vspace{3pt}
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}lrrrrrr@{}}
+        \toprule
+        \textbf{Phương pháp} & \textbf{Delivered (Gbit)} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Jain} & \textbf{Time (ms)} \\
+        \midrule
+        Greedy & 4460.2 $\pm$ 935.7 & 156.8 & 37.2\% & 0.618 & 0.04 \\
+        Exact MWM & 3572.8 $\pm$ 830.3 & 269.1 & 52.0\% & 0.674 & 0.90 \\
+        Persistence & 7572.1 $\pm$ 1151.9 & 64.1 & 15.8\% & 0.666 & 0.04 \\
+        Dual Greedy & 8352.8 $\pm$ 1021.4 & 75.8 & 18.9\% & 0.712 & 0.06 \\
+        Lookahead Persistence & 8911.8 $\pm$ 661.0 & 42.7 & 10.7\% & 0.726 & 0.06 \\
+        DuJo (Gu et al., 2026) & 6553.6 $\pm$ 1210.8 & 336.7 & 63.7\% & 0.757 & 140.49 \\
+        Myopic MILP (1-slot) & 7756.1 $\pm$ 951.4 & 254.2 & 51.3\% & 0.837 & -- \\
+        \midrule
+        \textbf{Graph PPO (Full)} & \textbf{9965.4 $\pm$ 435.5} & \textbf{59.3} & \textbf{14.0\%} & \textbf{0.823} & \textbf{3.18 / 7.11}$^*$ \\
+        \midrule
+        Rolling MILP (Causal) & 11812.2 $\pm$ 577.2 & 135.8 & 32.0\% & 0.917 & 205.26 \\
+        Clairvoyant MILP (UB) & 11921.8 $\pm$ 571.0 & 134.8 & 31.8\% & 0.931 & -- \\
+        \bottomrule
+      \end{tabular}}
+      \vspace{3pt}
+      {\tiny $^*$Độ trễ quyết định $3.18\text{ ms}$ (đơn tiến trình, \texttt{scale\_sweep}); $7.11\text{ ms}$ tổng bước ở chế độ đánh giá song song.}
+      \vspace{4pt}
+      \begin{itemize}
+        \item \textbf{Vượt toàn bộ non-MILP đa khe (\texttt{win\_rate = 100\%}):} Cao hơn \textbf{+52.1\%} vs \texttt{DuJo}, \textbf{+31.6\%} vs \texttt{Persistence}, \textbf{+28.5\%} vs \texttt{Myopic MILP}, \textbf{+19.3\%} vs \texttt{Dual Greedy}, và \textbf{+11.8\%} vs \texttt{Lookahead Persistence}.
+        \item \textbf{Triệt tiêu ATP Thrashing:} $\rho_{\mathrm{ATP}} = \mathbf{14.0\%}$ (giảm $4.5\times$ so với \texttt{DuJo}), độ lệch chuẩn thấp nhất ($435.5$).
+        \item \textbf{Tốc độ thời gian thực:} Nhanh hơn \textbf{28.9$\times$} (song song) đến \textbf{64.5$\times$} (đơn tiến trình) so với \texttt{Rolling MILP}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{fig2_pareto_throughput_latency.pdf}
+      \scriptsize
+      Biên Pareto giữa thông lượng và độ trễ (ms/khe): \texttt{Graph PPO} chiếm vùng tối ưu thời gian thực ($\sim 10^0$--$10^1\text{ ms}$), trong khi \texttt{DuJo} và \texttt{Rolling MILP} ở vùng $>10^2\text{ ms}$.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 15: RESULTS 2 LEARNING + ABLATION ---
+\begin{frame}{4.1 Kết quả 2: Đường cong Học tập \& Nghiên cứu Ablation (5 seeds)}
+  \begin{columns}[T]
+    \begin{column}{0.47\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{fig1_learning_curves.pdf}
+      \scriptsize Đường cong học tập trên tập kiểm định (\textit{mean $\pm$ std}, 5 seeds \texttt{2026--2030}).
+    \end{column}
+    \begin{column}{0.51\linewidth}
+      \scriptsize
+      \textbf{Bảng Ablation 6 biến thể trên \texttt{dynamic\_mesh} (10 test traces):}
+      \vspace{3pt}
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        \textbf{Biến thể RL} & \textbf{Delivered (Gbit)} & \textbf{95\% CI} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} \\
+        \midrule
+        \textbf{Graph PPO (Full)} & \textbf{9965.4 $\pm$ 435.5} & [9550, 10375] & 59.3 & 14.0\% \\
+        MLP PPO (0 GNN layers) & 9633.5 $\pm$ 685.3 & [9143, 10106] & 44.7 & 10.7\% \\
+        Graph PPO (No AR) & 9980.3 $\pm$ 746.0 & [9407, 10545] & 57.7 & 13.6\% \\
+        Graph PPO (No Dual) & 10035.8 $\pm$ 171.8 & [9718, 10300] & 51.9 & 12.2\% \\
+        Graph PPO (No ATP Obs) & 9052.1 $\pm$ 1052.1 & [8644, 9453] & 112.6 & 24.2\% \\
+        Graph PPO (Delay Surr.) & 10076.9 $\pm$ 514.7 & [9641, 10506] & -- & -- \\
+        \bottomrule
+      \end{tabular}}
+      \vspace{5pt}
+      \textbf{Giải thích kết quả trung thực:}
+      \begin{itemize}
+        \item \textbf{Trạng thái ATP là thiết yếu (\texttt{No ATP Obs}):} Ẩn thông tin ATP làm giảm thông lượng $9965.4 \to 9052.1\text{ Gbit}$ (\textbf{-9.2\%}), \texttt{starts} tăng gần gấp đôi ($59.3 \to 112.6$), độ lệch chuẩn tăng $2.4\times$.
+        \item \textbf{Đóng góp của \texttt{v0.4.0} (\texttt{Edge-State + L=3}):} Đẩy \texttt{Graph PPO} ($9965.4$) vượt lên trên \texttt{MLP PPO} ($9633.5$, \textbf{+3.4\%}) với phương sai thấp hơn hẳn ($435.5$ vs $685.3$).
+        \item \textbf{Tác dụng của AR (\texttt{No AR}):} Điểm trung bình tương đương ở $S=16$ ($9980.3$ vs $9965.4$), nhưng AR giúp giảm mạnh phương sai ($746.0 \to 435.5$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 16: RESULTS 3 ATP DELAY SWEEP -------
+\begin{frame}{4.2 Kết quả 3: Độ nhạy theo Trễ ATP ($\tau_{\mathrm{ATP}} \in \{0, 10, 20, 30, 50\}\text{ s}$, 5 seeds)}
+  \begin{columns}[T]
+    \begin{column}{0.53\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{fig3_atp_delay_sweep.pdf}
+    \end{column}
+    \begin{column}{0.45\linewidth}
+      \scriptsize
+      \textbf{Đánh giá zero-shot mô hình học ở $\tau_{\mathrm{ATP}}=20\text{ s}$ (5 seeds \texttt{2026--2030}):}
+      \vspace{3pt}
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}lrrr@{}}
+        \toprule
+        \textbf{Phương pháp} & \textbf{$\tau=0\text{ s}$} & \textbf{$\tau=20\text{ s}$} & \textbf{$\tau=50\text{ s}$ ($d=5$)} \\
+        \midrule
+        Lookahead Persistence & 10982.6 & 8911.8 & 6782.6 \\
+        DuJo & \textbf{19720.2} & 6553.6 & 2087.4 \\
+        Rolling MILP ($W=4$) & 16744.5 & \textbf{11840.7} & 4775.7 \\
+        \midrule
+        MLP PPO (zero-shot) & 11611.1 & 9633.5 & \textbf{7206.8} \\
+        Graph PPO (zero-shot) & 12957.5 & 9965.4 & 6878.5 \\
+        \bottomrule
+      \end{tabular}}
+      \vspace{5pt}
+      \textbf{Giải thích kết quả:}
+      \begin{itemize}
+        \item \textbf{$\tau=0\text{ s}$:} \texttt{DuJo} ($19720.2$) dẫn đầu nhờ đổi liên kết không tốn phí; ngay khi $\tau \ge 10\text{ s}$, \texttt{DuJo} sụp đổ xuống $2087.4\text{ Gbit}$ tại $50\text{ s}$.
+        \item \textbf{Điểm đảo chiều $\tau=50\text{ s}$ ($d=5$ khe):} Cửa sổ \texttt{Rolling MILP} bị giới hạn nhân quả $W=4 < d+1$ nên không nhìn thấy bất kỳ link nào hoàn thành ATP $\Rightarrow$ tụt xuống còn $4775.7\text{ Gbit}$.
+        \item \textbf{PPO dẫn đầu toàn bảng tại $50\text{ s}$:} Nhờ hàm giá trị vô hạn chân trời ($\gamma=0.99$) và \texttt{atp\_progress}, \texttt{MLP/Graph PPO} đạt $7206.8$ / $6878.5\text{ Gbit}$ (vượt cả \texttt{Rolling MILP} lẫn \texttt{Lookahead Persistence}).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 17: RESULTS 4 SCALING & LOAD --------
+\begin{frame}{4.3 Kết quả 4: Khái quát hóa Zero-Shot ($16 \to 128$ vệ tinh) \& Tải mạng (5 seeds)}
+  \begin{columns}[T]
+    \begin{column}{0.52\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{fig4_constellation_scaling.pdf}
+      \scriptsize Mô hình chỉ học ở $S=16$ được áp thẳng zero-shot lên $S=32, 64, 128$ (5 seeds).
+    \end{column}
+    \begin{column}{0.46\linewidth}
+      \scriptsize
+      \textbf{Zero-shot Scaling (Delivered Gbit / decision ms):}
+      \vspace{2pt}
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        \textbf{Method} & \textbf{$S=16$} & \textbf{$S=32$} & \textbf{$S=64$} & \textbf{$S=128$} \\
+        \midrule
+        Lookahead Pers. & 8544.7 / 0.06 & 8048.9 / 0.08 & 7404.5 / 0.14 & 7533.0 / 0.24 \\
+        DuJo & 6831.1 / 133 & 5322.6 / 160 & -- & -- \\
+        Rolling MILP & \textbf{11615.3} / 212 & \textbf{11139.9} / 220 & -- & -- \\
+        \midrule
+        MLP PPO & 9152.7 / 2.27 & 9101.3 / 3.81 & 8730.4 / 7.02 & 8513.6 / 14.46 \\
+        \textbf{Graph PPO} & \textbf{9705.1} / 3.18 & \textbf{9730.6} / 5.01 & \textbf{9321.0} / 8.81 & \textbf{9028.2} / 17.16 \\
+        \bottomrule
+      \end{tabular}}
+      \vspace{4pt}
+      \textbf{Load Sweep ($S=16$, 5 seeds):} Tải $0.6\times \to$ \textbf{Graph PPO = 7349.1} vs MLP 6985.9 vs Lookahead 6314.2 (MILP 8293.2); tải $1.5\times \to$ Graph PPO 11464.8 vs MLP 10800.6 (MILP 14853.6).
+      \vspace{3pt}
+      \begin{itemize}
+        \item \textbf{Graph PPO vượt MLP PPO trên MỌI quy mô (\texttt{v0.4.0}):} Cao hơn từ \textbf{+6.0\%} tại $S=16$ đến \textbf{+6.9\%} tại $S=32$ và \textbf{+6.0\%} tại $S=128$ (nhờ $L=3$ + Edge-State Updates).
+        \item \textbf{Tại $S=128$ (256 LCT):} MILP/DuJo bất khả thi thời gian thực; \texttt{Graph PPO} đạt \textbf{9028.2 Gbit} (\textbf{+19.8\%} vs \texttt{Lookahead}) chỉ trong \textbf{17.16 ms} quyết định!
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 18: LATENCY BREAKDOWN & ORACLE ------
+\begin{frame}{4.4 Phân tích Độ trễ Thực thi \& Đối chiếu Exact DP Oracle ($S=6$)}
+  \begin{columns}[T]
+    \begin{column}{0.49\linewidth}
+      \centering
+      \includegraphics[width=0.96\linewidth]{fig6_latency_breakdown.pdf}
+      \vspace{2pt}
+      \scriptsize
+      \textbf{Tách riêng Decision Time vs LP Time (không tải, 5 seeds):}
+      \begin{itemize}
+        \item Tại $S=16$: \texttt{Graph PPO} chỉ mất \textbf{3.18 ms} quyết định (+2.10 ms LP) vs \texttt{Rolling MILP} \textbf{212.21 ms} $\Rightarrow$ nhanh hơn \textbf{66.7$\times$}.
+        \item Tại $S=128$: Decision $17.16\text{ ms} + 3.74\text{ ms}$ LP $= \mathbf{20.90\text{ ms}}$ ($\mathbf{0.21\%}$ của khe $10\text{ s}$!).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\linewidth}
+      \centering
+      \includegraphics[width=0.96\linewidth]{fig7_oracle_gap.pdf}
+      \vspace{2pt}
+      \scriptsize
+      \textbf{Kiểm chứng Exact DP Oracle ($S=6, T=5, \tau_{\mathrm{ATP}}=10\text{ s}$):}
+      \begin{itemize}
+        \item \texttt{Exact DP Oracle}: \textbf{732.71 Gbit} ($100.0\%$, \texttt{9463.59 ms}); \texttt{Rolling MILP}: \textbf{728.24} ($99.4\%$, $24.32\text{ ms}$).
+        \item \texttt{MLP / Graph PPO}: \textbf{661.22 / 656.91 Gbit} ($\mathbf{90.2\% / 89.7\%}$ chuẩn toàn cục) chỉ trong \textbf{1.19 / 1.85 ms}.
+        \item \texttt{Lookahead Pers / Greedy}: chỉ đạt $408.65$ ($55.8\%$) và $313.08$ ($42.7\%$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 19: RESULTS 5 STARLINK TLE ----------
+\begin{frame}{4.5 Kết quả 5: Quỹ đạo thực \texttt{starlink\_tle} ($S=24$, 5 seeds) \& Order-Invariant Set-BC}
+  \begin{columns}[T]
+    \begin{column}{0.47\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{fig5_starlink_tle.pdf}
+      \scriptsize Đánh giá trên 10 cửa sổ 24h tách biệt (FSO Gaussian + \texttt{geo\_hotspot}, 5 seeds \texttt{2026--2030}).
+    \end{column}
+    \begin{column}{0.51\linewidth}
+      \scriptsize
+      \textbf{Bảng Main + Ablation (\texttt{starlink\_tle}, \texttt{v0.4.0}):}
+      \vspace{2pt}
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        \textbf{Phương pháp} & \textbf{Delivered (Gbit)} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Time (ms)} \\
+        \midrule
+        Greedy / Exact MWM & 2641.0 / 2647.0 & 20.7 / 20.8 & 5.2\% & 0.05 / 1.09 \\
+        Persistence / Lookahead / Dual Gr. & 2638.4 & 17.1--18.0 & 4.4\% & 0.05--0.07 \\
+        DuJo (Gu et al., 2026) & 2949.6 $\pm$ 960.6 & 54.1 & 12.1\% & 109.38 \\
+        Myopic / Rolling MILP & 2962.0 / \textbf{2968.1} & 21.1 & 5.3\% & 8.48 / 19.11 \\
+        \midrule
+        Graph PPO (Full, 5 seeds) & \textbf{2668.1 $\pm$ 149.2} & 24.1 & 5.6\% & \textbf{7.68} \\
+        MLP PPO (5 seeds) & 2684.1 $\pm$ 211.5 & -- & -- & -- \\
+        Graph PPO (No Dual) & 2573.2 $\pm$ 142.3 & 90.4 & 14.4\% & -- \\
+        \bottomrule
+      \end{tabular}}
+      \vspace{4pt}
+      \textbf{Phát hiện mới từ \texttt{v0.4.0}:}
+      \begin{itemize}
+        \item \textbf{Set-Aware BC phát huy hiệu quả:} Nâng \texttt{Graph PPO} từ $2542.6 \to \mathbf{2668.1\text{ Gbit}}$ (vượt \texttt{Greedy} $2641.0$, \texttt{Persistence/Lookahead} $2638.4$; seed \texttt{2026} đạt \textbf{2927.2 Gbit} $\approx 98.6\%$ MILP), nhanh hơn \textbf{14.2$\times$} \texttt{DuJo}.
+        \item \textbf{Vai trò sống còn của tín hiệu Đối ngẫu (\texttt{No Dual}):} Khi tắt giá đối ngẫu trên đồ thị thưa \texttt{starlink\_tle}, \texttt{No Dual} tụt $-94.9\text{ Gbit}$ ($2573.2$), số lần bật ATP nhảy vọt $3.75\times$ ($24.1 \to 90.4$, $\rho_{\mathrm{ATP}}=14.4\%$).
+        \item \textbf{Khoảng trống $10.1\%$ vs Rolling MILP ($2968.1$):} Do mạng dùng định tuyến đường ngắn nhất cố định (LP) thay cho tách đa luồng MCF của MILP và chỉ học trên $16$ cửa sổ TLE đa dạng.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 20: PROJECT EVOLUTION v0.1 -> v0.4 --
+\begin{frame}{4.6 Tiến trình Cải tiến Gắn kết Toàn dự án (\texttt{v0.1.0 $\to$ v0.4.0})}
+  \scriptsize
+  Mỗi phiên bản giải quyết trực tiếp nút thắt định lượng từ phiên bản trước đó (chi tiết trong \texttt{docs/EXPERIMENT\_LOG.md}):
+  \vspace{4pt}
+  \begin{center}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    \textbf{Phiên bản} & \textbf{Vấn đề / Nút thắt phát hiện} & \textbf{Giải pháp Kiến trúc \& Toán học} & \textbf{Tác động định lượng} \\
+    \midrule
+    \texttt{v0.1.0} & Giá trị đối ngẫu LP bị rò rỉ hoặc bằng $0$; chưa có baseline & Tín hiệu đối ngẫu 1-step ($\lambda_{e,t-1}, \psi_{e,t-1}$) + \texttt{DuJo} & Thiết lập môi trường chuẩn hóa \\
+    \texttt{v0.2.0} & RL không hội tụ ($KL_0=0.45$, gradient Critic nuốt Actor) & Tách Critic + Clip độc lập, Ortho init nhỏ, GAE truncation & Hội tụ ổn định trên \texttt{dynamic\_mesh} \\
+    \texttt{v0.3.0} & LCT cùng vệ tinh bị đứt kết nối; baseline mới là \texttt{MILP} & \textit{Intra-Sat Router Pooling}, \texttt{Rolling MILP}, Causal BC & $9748.9\text{ Gbit}$, 52/52 tests pass \\
+    \textbf{\texttt{v0.4.0}} & \begin{tabular}[t]{@{}l@{}}1) MLP ngang Graph ở $S=128$\\2) Sequence BC lệch thứ tự trên TLE\\3) Thiếu Lookahead / Exact DP / timing sạch\end{tabular} & \begin{tabular}[t]{@{}l@{}}1) $L=3$ + \textbf{Edge-State Updates} $E^{(l+1)}$ + \texttt{--no-ar}\\2) \textbf{Order-Invariant Set-Aware Causal BC} $O(S)$\\3) \texttt{Lookahead Pers.}, \texttt{Exact DP} $S=6$, \texttt{dec\_ms/lp\_ms}\end{tabular} & \begin{tabular}[t]{@{}l@{}}\textbf{Graph $>$ MLP mọi $S\in\{16..128\}$}\\ \texttt{dynamic\_mesh}: \textbf{9965.4 Gbit} (vs \texttt{MLP} 9633.5)\\ \texttt{starlink\_tle}: $2542.6 \to \mathbf{2668.1}$ (\textbf{55/55 tests})\end{tabular} \\
+    \bottomrule
+  \end{tabular}}
+  \end{center}
+  \vspace{4pt}
+  \textbf{Thông điệp xuyên suốt:} Chuỗi 5 cải tiến nối tiếp tạo thành một đóng góp nhất quán cả về \textbf{toán học} (Set-Aware BC, Edge-State GNN, tuyến tính hóa ATP trong MILP) lẫn \textbf{thực nghiệm} (đối chứng công bằng từ Exact DP Oracle $S=6$ đến Starlink TLE 24h và mở rộng $S=128$).
+\end{frame}
+
+% ------------------------- SLIDE 21: CONCLUSIONS & ROADMAP -----------
+\begin{frame}{5. Kết luận, Hạn chế \& Hướng phát triển}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.48\linewidth}
+      \textbf{\color{NavyPrimary} Kết quả đạt được (\texttt{v0.4.0})}
+      \begin{itemize}
+        \item Xây dựng trọn vẹn môi trường nhân quả \texttt{ATPLaserEnv} + 9 baseline chuẩn hóa (\texttt{Lookahead Persistence}, \texttt{DuJo}, \texttt{Myopic/Rolling MILP}, \texttt{Exact DP}); \textbf{55/55 unit tests} vượt qua.
+        \item Đề xuất \texttt{GraphActorCritic} (\textit{Router Pooling} + \textbf{Edge-State Updates} + \textbf{Set-Aware BC} + tách Critic + chuẩn hóa $L_t$).
+        \item Trên \texttt{dynamic\_mesh} (5 seeds): đạt \textbf{9965.4 Gbit}, vượt \texttt{DuJo} (+52.1\%), \texttt{Persistence} (+31.6\%), \texttt{Lookahead} (+11.8\%); vượt \texttt{MLP PPO} ở mọi $S\in\{16..128\}$; nhanh hơn \texttt{Rolling MILP} $64.5\times$--$66.7\times$ quyết định ($3.18\text{ ms}$) và đạt $\sim 90\%$ \texttt{Exact DP Oracle}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\linewidth}
+      \textbf{\color{NavyPrimary} Hạn chế trung thực \& Bước tiếp theo}
+      \begin{itemize}
+        \item \textbf{Định tuyến:} Hiện mới dùng đường ngắn nhất Dijkstra + HiGHS LP (chưa chia đa đường MCF hoàn toàn như Rolling MILP).
+        \item \textbf{Starlink TLE:} Khoảng cách $-10.1\%$ ($2668.1$ vs $2968.1\text{ Gbit}$) chủ yếu do giới hạn tập train 16 cửa sổ và LP đường đơn; bổ sung DAgger hoặc định tuyến $k$-đường ngắn nhất sẽ thu hẹp khoảng cách này.
+        \item \textbf{Mở rộng Quantum Hybrid (GNN--VQC PPO):} Tích hợp đầu VQC 4--6 qubit (\texttt{PennyLane}) lên trên bộ mã hóa \texttt{v0.4.0}, đánh giá \textit{Matched-Parameter} (SWaP) và độ bền nhiễu NISQ (depolarizing + shot noise).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------- SLIDE 22: REFERENCES ----------------------
+\begin{frame}{Tài liệu tham khảo}
+  \scriptsize
+  \begin{thebibliography}{99}
+    \bibitem{edmonds1965blossom} J. Edmonds, ``Paths, trees, and flowers,'' \textit{Canadian Journal of Mathematics}, vol. 17, pp. 449--467, 1965.
+    \bibitem{schulman2016gae} J. Schulman et al., ``High-Dimensional Continuous Control Using Generalized Advantage Estimation,'' \textit{ICLR}, 2016.
+    \bibitem{schulman2017ppo} J. Schulman et al., ``Proximal Policy Optimization Algorithms,'' \textit{arXiv:1707.06347}, 2017.
+    \bibitem{huangfu2018highs} Q. Huangfu and J. A. J. Hall, ``Parallelizing the dual revised simplex method (HiGHS),'' \textit{Math. Prog. Comp.}, 2018.
+    \bibitem{touvron2021layerscale} H. Touvron et al., ``Going deeper with Image Transformers'' (LayerScale), \textit{ICCV}, pp. 32--42, 2021.
+    \bibitem{agarwal2021rliable} R. Agarwal et al., ``Deep Reinforcement Learning at the Edge of the Statistical Precipice,'' \textit{NeurIPS}, 2021.
+    \bibitem{schuld2021encoding} M. Schuld, R. Sweke, and J. J. Meyer, ``Effect of data encoding on the expressive power of variational QML,'' \textit{Phys. Rev. A}, 2021.
+    \bibitem{jerbi2021pqc} S. Jerbi et al., ``Parametrized Quantum Policies for Reinforcement Learning,'' \textit{NeurIPS}, 2021.
+    \bibitem{skolik2022gym} A. Skolik, S. Jerbi, and V. Dunjko, ``Quantum agents in the Gym: a variational quantum algorithm for deep Q-learning,'' \textit{Quantum}, 2022.
+    \bibitem{meyer2023decoding} N. Meyer et al., ``Quantum Policy Gradient Algorithm with Optimized Action Decoding,'' \textit{ICML}, 2023.
+    \bibitem{skolik2023equivariant} A. Skolik et al., ``Equivariant quantum circuits for learning on weighted graphs,'' \textit{npj Quantum Information}, 2023.
+    \bibitem{cerezo2024bp} M. Cerezo et al., ``Does provable absence of barren plateaus imply classical simulability?,'' \textit{arXiv:2312.09121}, 2024.
+    \bibitem{kim2025qrlsr} G. S. Kim et al., ``Quantum Reinforcement Learning for Lightweight LEO Satellite Routing,'' \textit{IEEE IoT Journal}, 2025.
+    \bibitem{gu2026dujo} Z. Gu et al., ``DuJo: Dual-Guided Joint Matching and Routing for Dynamic LISLs'' (\texttt{leo-sat-flow}), 2026.
+  \end{thebibliography}
+\end{frame}
+
+\end{document}

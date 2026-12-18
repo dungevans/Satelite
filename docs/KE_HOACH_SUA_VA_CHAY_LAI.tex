@@ -1,0 +1,168 @@
+% Biên dịch bằng XeLaTeX hoặc Tectonic. Không cần file hình hoặc .bib.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm,headheight=16pt,headsep=7mm]{geometry}
+\usepackage{fontspec,amsmath,booktabs,array,xcolor,fancyhdr}
+\IfFontExistsTF{DejaVu Sans}{\setmainfont{DejaVu Sans}\setmonofont[Scale=.90]{DejaVu Sans Mono}}{\setmainfont{TeX Gyre Heros}\setmonofont[Scale=.90]{Latin Modern Mono}}
+\definecolor{ink}{HTML}{17334C}
+\definecolor{accent}{HTML}{006E68}
+\definecolor{warn}{HTML}{A0441A}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{ink} LEO / LISL \quad KẾ HOẠCH SỬA BÀI}
+\fancyhead[R]{\small 15.12.2026}
+\fancyfoot[L]{\footnotesize\color{accent}ATP-aware scheduling \quad / \quad Bản hội nghị 6 trang}
+\fancyfoot[R]{\small\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.24}
+\setlength{\emergencystretch}{2em}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\pagehead}[2]{{\large\bfseries\color{accent}#1\par}{\LARGE\bfseries\color{ink}#2\par}\medskip}
+\newcommand{\sub}[1]{\par\medskip{\large\bfseries\color{ink}#1\par}}
+\newcommand{\task}[1]{\par\hangindent=1.6em\hangafter=1\makebox[1.6em][l]{\color{accent}\fbox{\rule{0pt}{.55em}\hspace{.48em}}}#1\par}
+\newcommand{\code}[1]{{\small\ttfamily\detokenize{#1}}}
+\newcommand{\alert}[1]{{\bfseries\color{warn}#1}}
+\newcommand{\done}[1]{{\bfseries\color{accent}#1}}
+\begin{document}
+\raggedright
+\pagehead{01 / Lộ trình}{Sửa bài và kiểm chứng kết quả}
+\textbf{Bản cần sửa} \code{docs/paper_conference_6p.tex}. Mọi đường dẫn bên dưới tính từ thư mục \code{leo_graph_rl_env}. Giữ bản sáu trang và bộ kết quả \code{results/paper_v04/} làm mốc đối chiếu.
+
+\sub{Câu hỏi chính}
+Khi nào lợi ích của đường truyền mới đủ bù thời gian hai đầu cuối phải ngừng truyền để thiết lập liên kết? Dùng Graph PPO như một cách giải bài toán này. Đánh giá riêng lợi ích của tiến độ ATP, thông tin sử dụng gần đây và truyền thông điệp trên đồ thị.
+
+\sub{Thứ tự triển khai đề xuất}
+{\small
+\begin{tabular}{@{}L{.13\linewidth}L{.36\linewidth}L{.44\linewidth}@{}}
+\toprule
+\textbf{Ưu tiên} & \textbf{Việc cần làm} & \textbf{Đầu ra để kiểm tra}\\\midrule
+P0 / ngay & Khóa cấu hình, kiểm tra dữ liệu và khôi phục hình & Có bản sao, danh sách trace, cấu hình và kết quả kiểm thử.\\
+P0 / chạy & E02 trên TLE với \code{no_atp} & Mỗi seed có 10 dòng đánh giá. Đây là phép loại bỏ theo nhóm.\\
+P0 / sửa & E01 tách tiến độ ATP, E04 lưu mô hình sau BC & So sánh đúng cặp trên cùng trace. Tách lợi ích của học bắt chước và PPO.\\
+P0 / đối chứng & E05 so sánh hàm huấn luyện, E06 đổi cửa sổ MILP & Có kết quả tại 40 và 50 giây. Ghi cả trường hợp solver không tìm được nghiệm.\\
+P0 / tổng hợp & E08, thống kê và sửa kết luận & Chốt bảng chính, bảng ablation, biểu đồ và giới hạn kết luận.\\
+P1 / P2 & E03, E07, E09--E12 theo trang 4 & Chỉ mở rộng các tuyên bố có kết quả hỗ trợ.\\
+\bottomrule
+\end{tabular}}
+
+\sub{Nguyên tắc khóa thí nghiệm}
+\task{Dùng seed huấn luyện 2026--2030. Mesh dùng 10 trace kiểm thử 50000--50009. TLE giữ 16 cửa sổ train, 6 validation và 10 test. Không chọn mô hình bằng kết quả test.}
+\task{Giữ nguyên cách tính lưu lượng, hai terminal mỗi vệ tinh, bước 10 giây, 60 bước mỗi episode và ATP mặc định 20 giây. Trong từng đối chứng chỉ thay biến được nêu.}
+\task{So sánh trên cùng phần cứng và số luồng khi đo thời gian. Tách các lượt huấn luyện song song khỏi phép đo latency. Ghi lại cả kết quả bất lợi cho mô hình đề xuất.}
+
+\alert{Phạm vi.} Đây là kế hoạch làm việc. Các mã E01--E12 là mã thí nghiệm trong phản biện. P0 là mức ưu tiên đề xuất cho bài này, không phải quy định của hội nghị.
+
+\newpage
+\pagehead{02 / Có thể chạy ngay}{Lệnh khởi động và E02 trên Starlink}
+Các khối Bash dưới đây dùng cùng một phiên terminal. Có thể sao chép từ file nguồn \code{.tex}. Lệnh E02 sẽ huấn luyện thật và chạy cả các baseline trong YAML.
+
+\sub{1. Tạo thư mục riêng và kiểm tra đầu vào}
+{\small
+\begin{verbatim}
+cd /home/dung/Downloads/leo_rl_env/leo_graph_rl_env
+PY="$HOME/miniconda3/envs/atp-pce-leo/bin/python"
+export PYTHONPATH="$PWD/src"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TORCH_NUM_THREADS=1
+TLE=data/processed/starlink_suite
+OUT="results/revision_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$OUT"
+echo "$OUT"
+cp docs/paper_conference_6p.{tex,pdf} "$OUT/"
+cp configs/{dynamic_mesh,starlink_tle}.yaml "$OUT/"
+sha256sum "$TLE"/*/*.npz > "$OUT/traces.sha256"
+for split in train val test; do
+  echo "$split"; find "$TLE/$split" -name '*.npz' | wc -l
+done
+"$PY" -m pytest -q
+"$PY" scripts/run_paper_experiments.py starlink --help
+\end{verbatim}}
+\task{Kiểm tra các số đếm lần lượt là 16, 6, 10. Bộ kiểm thử ở thời điểm lập kế hoạch có 55 test đạt. Dừng để kiểm tra nếu thiếu dữ liệu hoặc test lỗi. Lưu đường dẫn OUT để tiếp tục cùng lượt chạy.}
+
+\sub{2. Chạy biến thể bỏ nhóm ATP và lịch sử sử dụng}
+{\small
+\begin{verbatim}
+"$PY" scripts/run_paper_experiments.py starlink \
+  --config configs/starlink_tle.yaml \
+  --train-dir "$TLE/train" --val-dir "$TLE/val" \
+  --test-dir "$TLE/test" --variants no_atp \
+  --seeds 2026 2027 2028 2029 2030 --workers 1 \
+  --out "$OUT/E02"
+wc -l "$OUT"/E02/no_atp/eval_seed_*/per_trace.csv
+\end{verbatim}}
+\task{Cần 5 CSV, mỗi file 11 dòng kể cả tiêu đề. Kiểm tra đủ 10 mã trace khác nhau và khớp từng mã với \code{results/paper_v04/starlink_tle/graph/}. Tính chênh lệch Full trừ biến thể từ CSV, không lấy hiệu hai đầu mút CI.}
+\alert{Tránh ghi đè.} Runner bỏ qua một số bước khi đã có \code{model.pt} hoặc \code{per_trace.csv}. Đổi thư mục khi thay code. Không chạy nguyên \code{scripts/reproduce_paper.sh} cho đợt này vì script dựng lại TLE và ghi vào bộ kết quả cũ.
+
+\newpage
+\pagehead{03 / P0 cần sửa mã}{Thiết kế đối chứng trước khi chạy}
+\alert{Chưa có lệnh CLI hoàn chỉnh cho các mục dưới đây.} Các tên tệp Python thuộc \code{src/leo_graph_rl/}, trừ các script ghi riêng. Chạy thử một seed trên validation trước khi mở rộng đủ năm seed.
+
+\sub{E01 / Tiến độ ATP có giá trị riêng không?}
+\task{Thêm chế độ ẩn riêng \code{atp_progress} và \code{ready_if_kept} trong \code{env.py}. Giữ độ trễ, lựa chọn trước, giá, cờ quan sát giá, tải và preview. Đặt hai cột về 0, giữ nguyên kích thước đầu vào. Không thay máy trạng thái ATP.}
+\task{Truyền tùy chọn qua \code{train.py}, validation, khâu tạo dữ liệu BC, metadata checkpoint và \code{evaluate.py}. Đăng ký biến thể trong \code{scripts/run_paper_experiments.py}. Viết test so sánh hai quan sát trên cùng trạng thái, chỉ hai cột được phép khác.}
+\task{Huấn luyện lại biến thể trên cả mesh và TLE. Đối chiếu Full, E01 và E02. Cờ giá bằng trạng thái sẵn sàng trước đó, tải và lựa chọn cũ cũng có thể tiết lộ lịch sử. Gọi E01 là giá trị tăng thêm của thông tin ATP trực tiếp. Không diễn giải như loại bỏ mọi thông tin về ATP.}
+
+\sub{E04 / PPO có cải thiện sau học bắt chước không?}
+\task{Trong \code{train.py}, lưu riêng \code{bc_only.pt} ngay sau \code{_bc_warmstart}, trước vòng PPO. Dùng cùng trọng số đó để tiếp tục PPO. Lưu cả checkpoint sau PPO tốt nhất trên validation với update lớn hơn 0. Không dùng test để chọn update.}
+\task{So sánh BC-only, BC + PPO và PPO từ đầu trên TLE. Nhánh từ đầu dùng tùy chọn đã có \code{--bc-epochs 0}. Giữ cùng ngân sách PPO và ghi riêng chi phí BC. Kiểm tra tỷ lệ teacher matching rỗng và không maximal. Với tập rỗng, bỏ qua loss actor và kiểm tra không có NaN.}
+\textbf{Lưu ý.} Ở biến thể TLE \code{no_dual}, seed 2030 có \code{best_update=0}. Vì thế \code{best_model.pt} có thể là mô hình sau BC. Không suy ra mức cải thiện của PPO từ checkpoint tốt nhất chung.
+
+\sub{E05 / Hàm mục tiêu PPO}
+\task{Trong \code{ppo.py}, so sánh tỷ số chung $\exp(\Delta L)$ với $\exp(\Delta L/\max(1,K))$. Dùng cùng chặn số học, entropy, clipping và dữ liệu. Ghi rõ cách tính KL dùng để dừng sớm. Báo cáo volume, clip fraction, KL chung và biến động qua seed. Ưu tiên mesh để tách ảnh hưởng của BC.}
+
+\sub{E06 / Giới hạn của RH-MILP}
+\task{Thêm 40 giây vào \code{cmd_atp_sweep}. Truyền \code{horizon_w} tường minh từ khâu chọn baseline đến \code{choose_rolling_milp} trong \code{milp.py}. Chạy $W=4,6$ tại 30, 40, 50 giây trên cùng 10 trace. Có thể dùng lại checkpoint chính sách đã huấn luyện ở 20 giây. Giữ ngân sách solver 250 ms và gap mục tiêu 1\%. Ghi trạng thái, gap thực, thời gian và quy tắc phá hòa.}
+
+\newpage
+\pagehead{04 / Phân tích và mở rộng}{Đọc dữ liệu trước khi huấn luyện thêm}
+\sub{E08 / Đo đúng cơ chế ATP}
+\task{Từ \code{per_trace.csv}, lấy \code{delivered_gbit}, \code{starts}, \code{occupied_unready_fraction} và \code{decision_ms_per_slot}. Báo cáo tỷ lệ chiếm dụng ATP và số lần khởi tạo cho các phương pháp chính.}
+\[
+ \rho_{\mathrm{ATP}}=\frac{\sum_{t,e}c_{e,t}(1-a_{e,t})}{\max(1,\sum_{t,e}c_{e,t})},
+ \qquad N_{\mathrm{start}}=\sum_{t,e}c_{e,t}(1-c_{e,t-1}).
+\]
+\task{Nếu cần tỷ lệ thiết lập thất bại, ghi lại từng chuỗi chọn cạnh và thời điểm sẵn sàng khi chạy đánh giá. Tách các lần còn dang dở cuối episode khỏi mẫu số của các lần đã biết kết quả. CSV tổng hợp không đủ để suy ra metric này.}
+
+\sub{Kiểm tra độ nhạy thống kê}
+Với mỗi phương pháp, lập ma trận 5 seed $\times$ 10 trace. Với baseline tất định, giữ một hàng. Mỗi lần lấy mẫu lại, dùng chung chỉ số trace cho hai phương pháp và lấy seed độc lập theo phương pháp. Tính trung bình Full trừ đối chứng, lặp 50.000 lần với bộ sinh NumPy seed 0, rồi lấy phân vị 2,5 và 97,5. Đối chiếu các mốc mesh đã tính trước đây, đơn vị Gbit.
+
+{\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Đối chứng & Chênh lệch & CI theo trace & CI theo seed và trace\\\midrule
+Grid-biased persistence & $494.1$ & $[44.8,928.6]$ & $[-121.3,1049.9]$\\
+Local MLP & $331.9$ & $[-15.4,641.7]$ & $[-370.7,1125.1]$\\
+Bỏ nhóm ATP và sử dụng & $913.3$ & $[732.7,1116.6]$ & $[92.4,1939.2]$\\
+\bottomrule
+\end{tabular}}
+
+\textbf{Diễn giải.} Mức tăng 5,2\% so với Grid là chênh lệch trung bình quan sát được. Khoảng hai chiều chứa 0. Nhóm ATP và sử dụng vẫn có khoảng dương, nhưng chưa tách được từng biến. Năm seed và các cửa sổ cùng ngày vẫn giới hạn khả năng suy rộng. Lưu các dòng Grid theo trace khi chạy lại vì script bổ sung baseline hiện chỉ gộp số liệu.
+
+\sub{Thí nghiệm bổ sung theo tuyên bố muốn giữ}
+\task{\textbf{E03 / P1.} Ghép ngân sách tham số và quy trình train của MLP với GNN. Đưa lên P0 nếu muốn tuyên bố GNN vượt trội.}
+\task{\textbf{E07 / P1.} Train và đánh giá lại actor với preview 4 thay vì 12. Cùng độ dài vẫn khác độ chi tiết vì actor nhận tỷ lệ còn planner nhận từng slot.}
+\task{\textbf{E09 / P1.} Đo trên từng slot, báo cáo trung bình, P95, P99 và thời gian gồm routing. Không lấy P99 từ trung bình episode.}
+\task{\textbf{E11 / P1.} Đánh giá ngày TLE độc lập và gateway cố định. \textbf{E10 / P2.} Dựng lại topology với 3--4 terminal nếu nghiên cứu khả năng phân nhánh.}
+\task{\textbf{E12 / P2.} So sánh $\gamma=0.99$ và 1. Kiểm tra riêng bootstrap cuối trace với giá trị cuối bằng 0. Không đổi cả hai yếu tố trong một đối chứng.}
+
+\newpage
+\pagehead{05 / Checklist bản thảo}{Sửa bài sáu trang theo thứ tự}
+\sub{Tiêu đề, Abstract và Section I}
+\task{Tiêu đề gợi ý bằng tiếng Anh: \textit{Learning to Schedule Laser Inter-Satellite Links under Acquisition Delays in Dynamic LEO Networks}. Đặt quyết định giữ hay chuyển liên kết làm trọng tâm. Phân biệt rõ với DuJo và DeepLaDu về trạng thái tích lũy qua thời gian.}
+\task{Nếu nêu tốc độ 28,9 lần, đặt cạnh mức giảm 15,6\% volume trên mesh. Đây là thời gian ra quyết định trung bình, chưa gồm định tuyến. Nêu kết quả Myopic MILP trên TLE. Không tuyên bố GNN tốt hơn MLP khi CI còn chứa 0.}
+
+\sub{Sections II--IV / Mô hình và thuật toán}
+\task{Phân biệt đồ thị ứng viên với đồ thị hoạt động có bậc tối đa hai. Ghi ATP 20 giây là giả định mô phỏng. Với $d=\lceil\tau/\Delta t\rceil$, liên kết mới có ích trong cửa sổ nếu $d\leq W-1$. Với $W=4$, $\Delta t=10$ s, điều kiện là $\tau\leq30$ s. Trên lưới 10 s, 40 s là điểm đầu tiên ngoài ngưỡng.}
+\task{Mô tả trạng thái ẩn, quan sát, hành động, chuyển trạng thái và reward. Tách mục tiêu hữu hạn của (4) khỏi mục tiêu chiết khấu. Nêu cách xử lý cuối trace và việc decoder chỉ sinh maximal matching.}
+\task{Gọi (3) là LP phân bổ tốc độ trên đường đi cố định. Giải thích giá, tải và điểm chiếu từ slot trước. Ghi rõ planner có mô hình luồng nội bộ khác bộ chấm. Giải thích chuẩn hóa ở (8), tỷ số theo độ dài ở (9) và trường hợp teacher không maximal ở (10).}
+
+\sub{Section V / Kết quả và hình}
+\task{Bản ngày 13/12 để trống hai hình. Trong \code{docs/}, kiểm tra \code{conference_figures/schedule.pdf} và \code{conference_figures/architecture.pdf}. Nếu dùng lại, điều chỉnh caption đúng nội dung và đường dẫn tới hình. Thống nhất tên Grid, MRate, Duration và Local MLP giữa bảng và hình.}
+\task{Giữ bảng chính gọn. Bảng hai ưu tiên E01, E02, Local MLP và khoảng tin cậy. Mô tả BC trên TLE với 16 trace train, 960 mẫu, 15 epoch actor và 35 epoch critic. Nêu tiêu chí chọn checkpoint và tránh khẳng định PPO tốt hơn BC khi chưa có E04.}
+\task{Tách chuyển giao chính sách khỏi khả năng phục vụ mạng. Hai gateway được giữ cố định về số lượng. Tỷ lệ đáp ứng nhu cầu của Graph PPO giảm từ 38,14\% xuống 6,12\% khi tăng từ 16 lên 128 vệ tinh. Đặt số liệu trong bối cảnh tổng cầu tăng.}
+
+\sub{Kiểm tra cuối}
+\task{Đối chiếu từng số với CSV, kiểm tra nguồn tài liệu, quy định ẩn danh, mẫu và giới hạn trang của hội nghị. Bản sáu trang hiện dùng lớp article. Bản LNCS là tài liệu riêng.}
+{\small\begin{verbatim}
+cd docs
+tectonic --keep-logs paper_conference_6p.tex
+pdfinfo paper_conference_6p.pdf | grep Pages
+\end{verbatim}}
+\end{document}

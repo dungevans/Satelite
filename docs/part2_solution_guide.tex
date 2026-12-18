@@ -1,0 +1,422 @@
+\documentclass[11pt,a4paper]{article}
+
+% =====================================================================
+% Tài liệu 2: Kiến thức Nền tảng GNN/RL & Giải pháp GraphActorCritic
+% Biên dịch: tectonic -X compile part2_solution_guide.tex --keep-logs
+% =====================================================================
+\usepackage{fontspec}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{Noto Sans Mono}[Scale=0.86]
+
+\usepackage[top=2.1cm,bottom=2.1cm,left=2.1cm,right=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{fancyhdr}
+\usepackage[hidelinks,colorlinks=true,linkcolor=NavyMain,citecolor=TealMain,urlcolor=NavyMain]{hyperref}
+
+\definecolor{NavyMain}{RGB}{15,44,89}
+\definecolor{TealMain}{RGB}{15,118,110}
+\definecolor{AmberMain}{RGB}{180,83,9}
+\definecolor{GreenMain}{RGB}{21,128,61}
+\definecolor{RoseMain}{RGB}{190,24,93}
+\definecolor{SlateText}{RGB}{51,65,85}
+\definecolor{SoftBlue}{RGB}{239,246,255}
+\definecolor{SoftTeal}{RGB}{240,253,250}
+\definecolor{SoftAmber}{RGB}{255,251,235}
+\definecolor{SoftGreen}{RGB}{240,253,244}
+\definecolor{SoftRose}{RGB}{253,242,248}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Định nghĩa}
+\newtheorem{proposition}{Mệnh đề}
+\newtheorem{remark}{Lưu ý kỹ thuật}
+
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateText} Phần 2: Kiến thức RL/GNN \& Kiến trúc Giải pháp}
+\fancyhead[R]{\small\color{SlateText} \texttt{leo\_graph\_rl v0.4.0}}
+\fancyfoot[C]{\small\color{SlateText} Trang \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbb{I}}
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\clamp}{clamp}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\SiLU}{SiLU}
+\DeclareMathOperator{\MLP}{MLP}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=3pt, topsep=3pt}
+
+\begin{document}
+
+\begin{center}
+  {\small\sffamily\bfseries\color{TealMain} TÀI LIỆU HƯỚNG DẪN TUYẾN TÍNH --- TẬP 2 / 2}\\[0.25cm]
+  {\LARGE\bfseries\color{NavyMain} Kiến thức Nền tảng Học Tăng cường Đồ thị \& Chi tiết Giải pháp\\[0.1cm]
+  \texttt{GraphActorCritic} + \texttt{Set-Aware PPO} (\texttt{v0.4.0})}\\[0.35cm]
+  {\normalsize Tác giả: \textbf{Trần Tuấn Dũng} \quad|\quad GitHub: \href{https://github.com/dungevans}{\texttt{https://github.com/dungevans}} \quad|\quad Notebook đi kèm: \texttt{notebooks/solution\_walkthrough.ipynb}}
+\end{center}
+\vspace{0.15cm}
+
+\begin{tcolorbox}[colback=SoftBlue, colframe=NavyMain, arc=3pt, boxrule=0.8pt, title={\textbf{\sffamily Lộ trình đọc tuyến tính của Tài liệu 2}}]
+Tiếp nối các yêu cầu từ \textbf{Tập 1}, tài liệu này dẫn giải từng bước các thành phần giải pháp theo đúng mã nguồn thực tế (\texttt{policy.py}, \texttt{ppo.py}, \texttt{train.py}):
+\begin{enumerate}
+  \item \textbf{Mục 1 (Kiến thức phải biết trước):} Mạng nơ-ron truyền tin trên đồ thị (GNN, LayerScale, tổng hợp đối xứng), Actor-Critic, GAE tôn trọng cắt cụt, PPO-Clip, giải mã tự hồi quy có mặt nạ và Set-Aware Behavioral Cloning.
+  \item \textbf{Mục 2 (Kiến trúc tổng thể \texttt{GraphActorCritic} tách nhánh):} Sơ đồ khối hai nhánh Actor--Critic và $3$ sửa lỗi kỹ thuật then chốt giúp hội tụ ổn định.
+  \item \textbf{Mục 3 (Giải phẫu từng khối lan truyền xuôi trong \texttt{policy.py}):} Từ Disjoint-Union Batching $\to$ $5$ phép tính bên trong \texttt{\_GraphLayer} (gồm \textit{Router Pooling} \& \textit{Edge-State Update}) $\to$ Bộ giải mã tự hồi quy có mặt nạ.
+  \item \textbf{Mục 4 (Quy trình huấn luyện, Kết quả \& Thực hành trên Notebook):} Công thức GAE + PPO chuẩn hóa độ dài $L_t$ + Set-Aware BC, tóm tắt kết quả \texttt{v0.4.0} ($5$ seeds) và bảng ánh xạ từng phần sang notebook \texttt{notebooks/solution\_walkthrough.ipynb}.
+\end{enumerate}
+\end{tcolorbox}
+
+% =====================================================================
+% PHẦN 1: KIẾN THỨC NỀN TẢNG RL & GNN
+% =====================================================================
+\section{Kiến thức Nền tảng Cần Biết để Hiểu Giải pháp}
+
+\subsection{Mạng Nơ-ron Truyền tin trên Đồ thị (Message-Passing GNN)}
+
+Mạng MLP truyền thống ép toàn bộ đồ thị thành một véc-tơ dài cố định nên hễ đổi số nút $S$ là hỏng mô hình. Trái lại, \textbf{Message-Passing GNN} dùng chung một bộ trọng số nhỏ lặp lại qua từng nút và từng cạnh:
+\begin{enumerate}
+  \item \textbf{Hàm kích hoạt mượt \texttt{SiLU} và Chuẩn hóa \texttt{LayerNorm}:}
+    \begin{equation}
+      \SiLU(x) = x \cdot \frac{1}{1 + e^{-x}}, \qquad \LN(x) = \frac{x - \mu(x)}{\sqrt{\sigma^2(x) + \varepsilon}} \odot \gamma_{\mathrm{ln}} + \beta_{\mathrm{ln}}.
+    \end{equation}
+    \texttt{SiLU} trơn hơn ReLU (tránh tắt đạo hàm ở vùng âm), còn \texttt{LayerNorm} giữ biên độ đặc trưng ổn định khi chòm sao tăng từ $16$ lên $128$ vệ tinh.
+  \item \textbf{Mã hóa cạnh bất biến thứ tự đầu cuối (Permutation-Symmetric Edge Encoding):} Với cạnh vô hướng $e=\{u,v\}$, thứ tự viết $u$ trước hay $v$ trước chỉ là quy ước đánh số. Để đầu ra không phụ thuộc thứ tự đỉnh, ta ghép tổng và hiệu tuyệt đối:
+    \begin{equation}
+      \mathrm{pair}(h_u, h_v) = \big[h_u + h_v,\;\; |h_u - h_v|\big] \quad \Longrightarrow \quad \mathrm{pair}(h_u, h_v) = \mathrm{pair}(h_v, h_u).
+      \label{eq:sym_pair}
+    \end{equation}
+  \item \textbf{Kết nối dư có cổng LayerScale:} Thay vì cộng trực tiếp $X' = X + f(\LN(X))$ dễ gây bùng nổ khi xếp nhiều tầng GNN, LayerScale~\cite{touvron2021} nhân thêm hệ số học được $\gamma_{\mathrm{gate}}$ khởi tạo nhỏ (ở đây $0{,}2$):
+    \begin{equation}
+      X^{(l+1)} = X^{(l)} + \gamma_{\mathrm{gate}}^{(l)} \odot f\!\big(\LN(X^{(l)})\big).
+    \end{equation}
+\end{enumerate}
+
+\subsection{Kiến trúc Actor--Critic và Ước lượng Lợi thế Tổng quát (GAE)}
+
+Trong Học tăng cường sâu theo chính sách:
+\begin{itemize}
+  \item \textbf{Actor $\pi_{\theta_\pi}(c_t \mid o_t)$} đóng vai trò "người ra quyết định": sinh phân phối xác suất chọn hành động $c_t$.
+  \item \textbf{Critic $V_{\theta_V}(o_t)$} đóng vai trò "giám khảo": dự đoán tổng điểm thưởng chiết khấu kỳ vọng kể từ trạng thái $o_t$.
+\end{itemize}
+Để biết hành động vừa chọn tốt hơn hay tệ hơn mức trung bình ở trạng thái $o_t$, ta cần \textbf{hàm lợi thế} $A_t = Q(o_t, c_t) - V(o_t)$. Bộ ước lượng \textbf{GAE}~\cite{schulman2016} cân bằng phương sai và độ lệch bằng trung bình lũy thừa của sai số TD $\delta_t$:
+\begin{equation}
+  \delta_t = r_t + \gamma V_{\mathrm{next}} - V(o_t), \qquad
+  \hat{A}_t = \delta_t + \gamma \lambda_{\mathrm{GAE}}\,(1 - d_t^{\mathrm{cut}})\,\hat{A}_{t+1},
+  \label{eq:bg_gae}
+\end{equation}
+với $\gamma=0{,}99$, $\lambda_{\mathrm{GAE}}=0{,}95$, và mục tiêu hồi quy giá trị cho Critic là $\hat{R}_t = \hat{A}_t + V_{\mathrm{old}}(o_t)$. Nếu tập dừng ở khe $T$ do hết thời lượng mô phỏng (\texttt{truncated=True}), ta bắt buộc phải đặt $V_{\mathrm{next}} = V(o_T)$ thay vì $0$.
+
+\subsection{Tối ưu Chính sách Gần (PPO-Clip) \& Kiểm soát Cập nhật}
+
+Nếu cập nhật tham số Actor quá mạnh chỉ sau một lần lấy mẫu, chính sách mới có thể sụp đổ không hồi phục. Thuật toán \textbf{PPO}~\cite{schulman2017} kiểm soát bước nhảy bằng \textbf{tỷ số xác suất} $\rho_t = \frac{\pi_\theta(c_t|o_t)}{\pi_{\theta_{\mathrm{old}}}(c_t|o_t)}$ và cắt ngưỡng biên độ trong khoảng $[1-\epsilon, 1+\epsilon]$ ($\epsilon = 0{,}2$):
+\begin{equation}
+  \mathcal{L}^{\mathrm{CLIP}}(\theta_\pi) = -\E_t\!\Big[\min\!\big(\rho_t \hat{A}_t,\;\; \clip(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\big)\Big].
+  \label{eq:bg_ppo}
+\end{equation}
+Ngoài ra, PPO còn kẹp hàm mất mát giá trị Critic (\textit{Value Clip}), cộng thưởng entropy $c_{\mathrm{ent}}\mathcal{H}(\pi_\theta)$ để duy trì khám phá, dừng sớm vòng lặp ngay khi phân kỳ KL xấp xỉ vượt ngưỡng $\delta_{\mathrm{target}}$, và cắt chuẩn vector gradient (\texttt{clip\_grad\_norm\_}) ở ngưỡng $0{,}5$.
+
+\subsection{Giải mã Tổ hợp Tự hồi quy có Mặt nạ \& Học Bắt chước trên Tập hợp}
+
+Nếu một mạng có $M=128$ cạnh ứng viên, số tổ hợp nhị phân là $2^{128}$ (bất khả thi để liệt kê) và việc chọn độc lập từng cạnh dễ làm hai cạnh chạm cùng một LCT (vi phạm ràng buộc C1). Ý tưởng \textbf{giải mã tự hồi quy có mặt nạ} phân rã hành động thành $K \le \lfloor N/2 \rfloor$ bước chọn tuần tự từng cạnh $e_0, e_1, \dots, e_{K-1}$ rồi chọn \texttt{STOP}. Tại mỗi bước $k$, mọi cạnh không hợp lệ hoặc chạm đầu cuối đã dùng đều bị gán logit $-\infty$ ($-10^9$), đảm bảo xác suất sinh hành động vi phạm bằng $0$ tuyệt đối.
+
+Đặc biệt, khi khởi động ấm (Behavioral Cloning) từ một nghiệm ghép cặp mẫu $\mathcal{M}_t^*$ của bộ giải thầy, $\mathcal{M}_t^*$ là một \textbf{tập hợp không có thứ tự}. Nếu bắt mạng dự đoán đúng một thứ tự liệt kê cứng nhắc $e_0, e_1, \dots$, bộ giải mã sẽ học vẹt thứ tự chỉ số cạnh (gây lệch tổng quát). Thay vào đó, \textbf{Set-Aware BC} tại mỗi bước $k$ cộng xác suất chọn \emph{bất kỳ cạnh nào còn sót lại của thầy} trên một hoán vị ngẫu nhiên từng epoch!
+
+% =====================================================================
+% PHẦN 2: KIẾN TRÚC TỔNG THỂ GRAPHACTORCRITIC v0.4.0
+% =====================================================================
+\section{Kiến trúc Tổng thể \texttt{GraphActorCritic} (\texttt{v0.4.0})}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.65cm,
+  inp/.style={draw=NavyMain, fill=SoftBlue, rounded corners=4pt, thick, align=center, font=\footnotesize, inner sep=6pt},
+  act/.style={draw=TealMain, fill=SoftTeal, rounded corners=4pt, thick, align=center, font=\footnotesize, inner sep=6pt},
+  dec/.style={draw=GreenMain, fill=SoftGreen, rounded corners=4pt, thick, align=center, font=\footnotesize, inner sep=6pt},
+  cri/.style={draw=AmberMain, fill=SoftAmber, rounded corners=4pt, thick, align=center, font=\footnotesize, inner sep=6pt},
+  clipbox/.style={draw=RoseMain, fill=SoftRose, rounded corners=4pt, thick, dashed, align=center, font=\footnotesize, inner sep=6pt},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, color=SlateText}
+]
+  \node[inp, text width=2.8cm] (obs) {\textbf{Quan sát $o_t$}\\(\texttt{OBS\_VERSION=3})\\$X_t \in \R^{N\times 5}$\\$E_t \in \R^{M\times 11}$, $g_t \in \R^5$\\Mask $v_t$, $\sigma$};
+
+  % Actor Branch
+  \node[act, right=0.8cm of obs, yshift=1.70cm, text width=4.0cm] (aenc) {\textbf{Nhánh Actor Encoder ($\theta_\pi$)}\\ \texttt{node\_in, edge\_in} ($\SiLU, H=64$)\\ $L=3$ tầng \texttt{\_GraphLayer}\\ (\textit{ISL Mask + Router Pool +}\\ \textbf{Edge-State Update} $e^{(l+1)}$)};
+  \node[act, right=0.6cm of aenc, text width=3.8cm] (eh) {\textbf{Chiếu Biểu diễn Cạnh}\\ $\mathrm{ctx}=[\bar{h}^{(L)}, \bar{e}^{(L)}, g_t]$\\ $z_e = \MLP([h_u+h_v, |h_u-h_v|, e_e, \mathrm{ctx}])$\\ $\Rightarrow (b_e,\; q_e,\; k_e)$};
+  \node[dec, right=0.6cm of eh, text width=3.9cm] (ar) {\textbf{AR Masked Matching}\\ $S_k = \frac{1}{\lfloor N/2\rfloor}\sum_{j<k} k_{e_j}$\\ $\ell_{k,e} = b_e + q_e^\top S_k/\sqrt{H}$\\ Áp mặt nạ $\mathcal{A}_k$ + \texttt{STOP}};
+
+  % Critic Branch
+  \node[cri, right=0.8cm of obs, yshift=-1.70cm, text width=4.0cm] (cenc) {\textbf{Nhánh Critic Encoder ($\theta_V$)}\\ \texttt{v\_node\_in, v\_edge\_in} ($\SiLU$)\\ $1$ tầng \texttt{\_GraphLayer} độc lập\\ (\textbf{Rời hoàn toàn Actor})};
+  \node[cri, right=0.6cm of cenc, text width=3.8cm] (vh) {\textbf{Đầu Giá trị Critic}\\ $c_t^V = [\bar{h}^V, \bar{e}^V, g_t] \in \R^{2H+5}$\\ $V_{\theta_V}(o_t) = \MLP_V(c_t^V) \in \R$};
+  \node[clipbox, right=0.6cm of vh, text width=3.9cm] (grad) {\textbf{Cắt Gradient Tách biệt}\\ \texttt{clip\_grad\_norm\_($\theta_\pi$, 0.5)}\\ \texttt{clip\_grad\_norm\_($\theta_V$, 0.5)}\\ (Chống Critic nuốt Actor)};
+
+  \draw[arr] (obs.east) -- ++(0.35,0) |- (aenc.west);
+  \draw[arr] (obs.east) -- ++(0.35,0) |- (cenc.west);
+  \draw[arr] (aenc) -- (eh);
+  \draw[arr] (eh) -- (ar);
+  \draw[arr] (cenc) -- (vh);
+  \draw[arr, dashed] (ar.south) -- (grad.north);
+  \draw[arr, dashed] (vh.east) -- (grad.west);
+\end{tikzpicture}}
+\caption{Kiến trúc tách nhánh hoàn toàn \texttt{GraphActorCritic v0.4.0} (\texttt{src/leo\_graph\_rl/policy.py}).}
+\label{fig:arch_total}
+\end{figure}
+
+Hình~\ref{fig:arch_total} cho thấy toàn bộ luồng dữ liệu của giải pháp. Có \textbf{ba quyết định kỹ thuật gốc rễ} biến kiến trúc này từ trạng thái không học nổi (\texttt{v0.1}) thành ổn định và vượt MLP ở mọi quy mô (\texttt{v0.4.0}):
+\begin{enumerate}
+  \item \textbf{Tách hoàn toàn bộ mã hóa Critic ($\theta_\pi \cap \theta_V = \emptyset$) + Cắt gradient độc lập:} Trong phiên bản sơ khai dùng chung thân GNN, sai số hồi quy MSE của Critic sinh ra chuẩn gradient lớn gấp $44\times$--$1000\times$ gradient chính sách của Actor, khiến lệnh \texttt{clip\_grad\_norm\_} chung co rúm gradient của Actor gần về $0$. Việc tách riêng \texttt{v\_node\_in / v\_edge\_in / v\_graph\_layers} và gọi \texttt{clip\_grad\_norm\_} riêng cho \texttt{actor\_parameters()} và \texttt{critic\_parameters()} giải quyết triệt để điểm chết này.
+  \item \textbf{Khởi tạo trực giao độ lợi nhỏ (\texttt{\_init\_weights}):} Các lớp ẩn dùng trực giao chuẩn $\sqrt{2}$, đầu Critic dùng $\mathrm{gain}=1{,}0$, còn \texttt{edge\_query}, \texttt{edge\_key}, lớp cuối \texttt{update} và \texttt{edge\_upd} dùng $\mathrm{gain}=0{,}1$, hai đầu \texttt{edge\_score} và \texttt{stop} dùng $\mathrm{gain}=0{,}01$. Kết quả là phân kỳ KL ngay ở update đầu tiên giảm từ $\sim 0{,}45$ (vượt ngưỡng $15\times$ so với \texttt{target\_kl=0.03} gây kẹt học) xuống còn $\mathbf{2{,}52 \times 10^{-7}}$.
+  \item \textbf{Disjoint-Union Batching trong \texttt{\_encode}:} Các đồ thị có số nút $N_b$ và số cạnh $M_b$ khác nhau trong một minibatch được dịch chỉ số bằng mảng cộng dồn \texttt{node\_off} và nối thành một siêu đồ thị rời rạc duy nhất để chạy một lần forward GPU/CPU cực nhanh.
+\end{enumerate}
+
+% =====================================================================
+% PHẦN 3: GIẢI PHẪU TỪNG KHỐI LAN TRUYỀN XUÔI (policy.py)
+% =====================================================================
+\section{Giải phẫu Từng Khối Lan truyền Xuôi (\texttt{policy.py})}
+
+\subsection{Khối 1: Chiếu Đặc trưng Đầu vào \& Ngưỡng \texttt{MLP vs Graph}}
+
+Cho đồ thị hợp nhất có $N$ nút và $M$ cạnh, các đặc trưng thô $(X_t \in \R^{N\times 5},\; E_t \in \R^{M\times 11})$ được chiếu tuyến tính sang chiều ẩn $H=64$:
+\begin{equation}
+  h_u^{(0)} = \SiLU\!\big(W_n x_{u,t} + b_n\big) \in \R^H, \qquad
+  e_{uv}^{(0)} = \SiLU\!\big(W_e x_{uv,t} + b_e\big) \in \R^H.
+\end{equation}
+Ở biến thể đối chứng \texttt{MLP PPO} (\texttt{encoder='mlp'}), số tầng truyền tin đặt bằng $0$ nên $h_u^{(L)}=h_u^{(0)}$ và $e_{uv}^{(L)}=e_{uv}^{(0)}$ (không trao đổi thông tin giữa các nút hàng xóm); còn \texttt{Graph PPO} đẩy qua $L=3$ tầng \texttt{\_GraphLayer}.
+
+\subsection{Khối 2: Bên Trong Một Tầng \texttt{\_GraphLayer} ($5$ Bước Toán học)}
+
+Hình~\ref{fig:graph_layer} mô tả luồng tính toán tuần tự gồm $5$ bước trong \texttt{\_GraphLayer.forward} (\texttt{policy.py}, dòng $49$--$80$).
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.45cm,
+  blk/.style={draw=TealMain, fill=SoftTeal, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=2.95cm},
+  upd/.style={draw=NavyMain, fill=SoftBlue, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=3.1cm},
+  arr/.style={-{Stealth[length=2.1mm]}, thick, color=SlateText}
+]
+  \node[blk] (st1) {\textbf{1. Pre-LayerNorm}\\$\tilde{h}_u = \LN(h_u^{(l)})$};
+  \node[blk, right=of st1] (st2) {\textbf{2. Masked ISL Message}\\$m_{uv} = v_{uv,t}\cdot \MLP([\tilde{h}_u+\tilde{h}_v,$\\$|\tilde{h}_u-\tilde{h}_v|, e_{uv}^{(l)}])$\\Chia bậc khả kiến $\bar{m}_u^{\mathrm{ISL}}$};
+  \node[blk, right=of st2] (st3) {\textbf{3. Router Pooling}\\Gộp trung bình cùng vệ tinh:\\$\bar{m}_u^{\mathrm{sat}} = \frac{1}{|\mathcal{V}_{\sigma(u)}|}\sum_{j\in\mathcal{V}_{\sigma(u)}} \tilde{h}_j$};
+  \node[upd, right=of st3] (st4) {\textbf{4. Node LayerScale}\\$h_u^{(l+1)} = h_u^{(l)} + \gamma_n \MLP_{\mathrm{upd}}$\\$([\tilde{h}_u, \bar{m}_u^{\mathrm{ISL}}, \bar{m}_u^{\mathrm{sat}}])$};
+  \node[upd, right=of st4] (st5) {\textbf{5. Edge-State Update}\\(\textbf{mới v0.4.0})\\$e_{uv}^{(l+1)} = e_{uv}^{(l)} + \gamma_e v_{uv,t}\cdot$\\$\MLP_{\mathrm{edge}}([\hat{h}_u+\hat{h}_v, \dots])$};
+
+  \draw[arr] (st1) -- (st2);
+  \draw[arr] (st2) -- (st3);
+  \draw[arr] (st3) -- (st4);
+  \draw[arr] (st4) -- (st5);
+\end{tikzpicture}}
+\caption{Chuỗi $5$ phép biến đổi bên trong một tầng \texttt{\_GraphLayer} ($l \in \{0,1,2\}$).}
+\label{fig:graph_layer}
+\end{figure}
+
+Từng bước tương ứng chính xác với các phương trình:
+\begin{enumerate}
+  \item \textbf{Chuẩn hóa Pre-Norm:}
+    \begin{equation}
+      \tilde{h}_u^{(l)} = \LN\!\big(h_u^{(l)}\big).
+    \end{equation}
+  \item \textbf{Thông điệp liên vệ tinh (ISL) có mặt nạ tầm nhìn} (cô lập cạnh che khuất $v_{uv,t}=0$ và chuẩn hóa theo đúng số láng giềng khả kiến):
+    \begin{equation}
+      m_{uv}^{(l)} = v_{uv,t}\cdot \MLP_{\mathrm{msg}}\!\Big(\big[\tilde{h}_u^{(l)} + \tilde{h}_v^{(l)},\; |\tilde{h}_u^{(l)} - \tilde{h}_v^{(l)}|,\; e_{uv}^{(l)}\big]\Big), \qquad
+      \bar{m}_u^{\mathrm{ISL}} = \frac{\sum_{v \in \mathcal{N}(u)} m_{uv}^{(l)}}{\max\!\big(1,\; \sum_{v \in \mathcal{N}(u)} v_{uv,t}\big)}.
+    \end{equation}
+  \item \textbf{Intra-Satellite Router Pooling:} Trong $\mathcal{G}_{\mathrm{term}}$, các LCT gắn trên cùng vệ tinh $s$ không có cạnh nối trực tiếp với nhau. Phép gộp theo chỉ số \texttt{sat\_ids} $\sigma(u)$ giúp các cổng cùng vệ tinh lập tức trao đổi thông tin cạnh tranh tải:
+    \begin{equation}
+      \bar{m}_u^{\mathrm{sat}} = \frac{1}{|\mathcal{V}_{\sigma(u)}|}\sum_{v:\,\sigma(v)=\sigma(u)} \tilde{h}_v^{(l)}.
+    \end{equation}
+  \item \textbf{Cập nhật nút LayerScale} (khởi tạo $\gamma_n^{(l)} = 0{,}2$):
+    \begin{equation}
+      h_u^{(l+1)} = h_u^{(l)} + \gamma_n^{(l)}\, \MLP_{\mathrm{upd}}\!\Big(\big[\tilde{h}_u^{(l)},\; \bar{m}_u^{\mathrm{ISL}},\; \bar{m}_u^{\mathrm{sat}}\big]\Big).
+    \end{equation}
+  \item \textbf{Cập nhật trạng thái cạnh (\textit{Masked Edge-State Update}, \texttt{v0.4.0}):} Khác với bản \texttt{v0.3} giữ nguyên $e_{uv}^{(0)}$ ở mọi tầng, \texttt{v0.4.0} tính $\hat{h}_u^{(l+1)} = \LN(h_u^{(l+1)})$ và làm mới trực tiếp $e_{uv}^{(l+1)}$ (vẫn nhân $v_{uv,t}$ để cạnh khuất tầm nhìn có $\Delta e_{uv} = 0$ tuyệt đối):
+    \begin{equation}
+      e_{uv}^{(l+1)} = e_{uv}^{(l)} + \gamma_e^{(l)}\, v_{uv,t} \cdot \MLP_{\mathrm{edge}}\!\Big(\big[\hat{h}_u^{(l+1)} + \hat{h}_v^{(l+1)},\; |\hat{h}_u^{(l+1)} - \hat{h}_v^{(l+1)}|,\; \LN(e_{uv}^{(l)})\big]\Big).
+    \end{equation}
+    Chính nâng cấp kết hợp $L=3$ tầng này giúp \texttt{Graph PPO} vượt thắng \texttt{MLP PPO} ở mọi quy mô $S \in \{16, 32, 64, 128\}$.
+\end{enumerate}
+
+\subsection{Khối 3: Ngữ cảnh Toàn cục, Chiếu Đầu ra Cạnh \& Đầu Critic}
+
+Sau $L=3$ tầng, ta gộp trung bình theo từng đồ thị để thu véc-tơ ngữ cảnh bất biến quy mô $c_t \in \R^{2H+5}$ và tính bộ ba biểu diễn cho mỗi cạnh $e=\{u,v\}$:
+\begin{align}
+  c_t &= \left[\frac{1}{N}\sum_{u\in\mathcal{V}} h_u^{(L)},\;\; \frac{1}{|\mathcal{E}|}\sum_{e\in\mathcal{E}} e_e^{(L)},\;\; g_t\right], \\
+  z_e &= \SiLU\!\Big(W_z\big[h_u^{(L)}+h_v^{(L)},\; |h_u^{(L)}-h_v^{(L)}|,\; e_{uv}^{(L)},\; c_t\big]\Big), \qquad
+  b_e = w_b^\top z_e,\quad q_e = W_q z_e,\quad k_e = W_k z_e.
+\end{align}
+Song song đó, nhánh Critic tính $c_t^V$ từ $1$ tầng \texttt{\_GraphLayer} riêng biệt và ước lượng giá trị $V_{\theta_V}(o_t) = \MLP_V(c_t^V) \in \R$.
+
+\subsection{Khối 4: Bộ Giải mã Tự hồi quy có Mặt nạ Xung đột (\texttt{sample} vs \texttt{--no-ar})}
+
+Hình~\ref{fig:ar_decoder} minh họa vòng lặp tuần tự sinh chuỗi hành động $\mathbf{e}_t = (e_0, e_1, \dots, e_{K-1}, \mathrm{STOP})$.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.55cm,
+  bx/.style={draw=GreenMain, fill=SoftGreen, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=3.0cm},
+  msk/.style={draw=AmberMain, fill=SoftAmber, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=3.1cm},
+  arr/.style={-{Stealth[length=2.1mm]}, thick, color=SlateText}
+]
+  \node[bx] (s0) {\textbf{Khởi tạo $k=0$}\\$S_0 = \mathbf{0} \in \R^H$\\$\mathcal{U}_0 = \emptyset$};
+  \node[bx, right=of s0] (sc) {\textbf{Tính Logit bước $k$}\\$\ell_{k,e} = b_e + \ind_{\mathrm{AR}}\frac{q_e^\top S_k}{\sqrt{H}}$\\$\ell_{k,\mathrm{STOP}} = \MLP_{\mathrm{stop}}(\dots)$};
+  \node[msk, right=of sc] (ms) {\textbf{Áp Mặt nạ $\mathcal{A}_k$}\\Loại cạnh khuất \& chạm $\mathcal{U}_k$\\Nếu $\mathcal{A}_k \neq \emptyset$: $\ell_{\mathrm{STOP}}\leftarrow -10^9$};
+  \node[bx, right=of ms] (sp) {\textbf{Lấy mẫu / Chọn $e_k$}\\$e_k \sim \softmax(\ell_k)$\\Nếu $e_k \neq \mathrm{STOP}$:\\$\mathcal{U}_{k+1}, S_{k+1} \leftarrow$ cập nhật};
+
+  \draw[arr] (s0) -- (sc);
+  \draw[arr] (sc) -- (ms);
+  \draw[arr] (ms) -- (sp);
+  \draw[arr] (sp.south) -- ++(0,-0.48) -| node[pos=0.25, below, font=\scriptsize, color=GreenMain] {Lặp $k \leftarrow k+1$ cho tới khi chọn \texttt{STOP} ($\mathcal{A}_K = \emptyset$)} (sc.south);
+\end{tikzpicture}}
+\caption{Cơ chế lặp tự hồi quy có mặt nạ bảo đảm $0\%$ xung đột cổng và $0\%$ vi phạm cực đại.}
+\label{fig:ar_decoder}
+\end{figure}
+
+Tại bước $k$: tập đỉnh đã dùng là $\mathcal{U}_k = \bigcup_{j<k} e_j$, tập cạnh khả dụng còn lại là $\mathcal{A}_k = \{e=\{u,v\} \in \mathcal{E} : v_{e,t}=1,\; u \notin \mathcal{U}_k,\; v \notin \mathcal{U}_k\}$, và tóm tắt tập đã chọn chuẩn hóa bất biến quy mô là:
+\begin{equation}
+  S_k = \frac{1}{\max(1, \lfloor N/2 \rfloor)} \sum_{j=0}^{k-1} k_{e_j}, \qquad S_0 = \mathbf{0}.
+\end{equation}
+Logit của cạnh và nút \texttt{STOP} cùng log-xác suất chuỗi là:
+\begin{align}
+  \ell_{k,e} &= \begin{cases} b_e + \ind_{\mathrm{AR}} \dfrac{q_e^\top S_k}{\sqrt{H}}, & e \in \mathcal{A}_k, \\ -10^9, & e \notin \mathcal{A}_k, \end{cases} \\
+  \ell_{k,\mathrm{STOP}} &= \begin{cases} -10^9, & \text{nếu } \mathrm{force\_max} \land \mathcal{A}_k \neq \emptyset, \\ \MLP_{\mathrm{stop}}\!\big([c_t,\; \ind_{\mathrm{AR}}S_k,\; \tfrac{k}{\lfloor N/2\rfloor}]\big), & \text{ngược lại}, \end{cases} \\
+  \log \pi_{\theta_\pi}(\mathbf{e}_t \mid o_t) &= \sum_{k=0}^{|\mathbf{e}_t|-1} \log \pi_{\theta_\pi}(e_k \mid o_t, S_k).
+\end{align}
+Khi bật công tắc \texttt{--no-ar} ($\ind_{\mathrm{AR}}=0$), điểm cạnh chỉ còn thành phần tĩnh $b_e$ nhưng mặt nạ tuần tự $\mathcal{A}_k$ vẫn giữ nguyên nên vẫn đảm bảo $100\%$ tính hợp lệ (C1)+(C2). Kết quả ablation cho thấy khi có tự hồi quy (\texttt{Full AR}), độ lệch chuẩn giữa các seeds giảm gần một nửa so với \texttt{No AR} ($435{,}5$ vs.\ $746{,}0$).
+
+% =====================================================================
+% PHẦN 4: QUY TRÌNH HUẤN LUYỆN, KẾT QUẢ & ÁNH XẠ NOTEBOOK
+% =====================================================================
+\section{Quy trình Huấn luyện Hoàn chỉnh, Kết quả \& Thực hành Notebook}
+
+\subsection{Pipeline Huấn luyện (\texttt{train.py} + \texttt{ppo.py})}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.45cm,
+  bc/.style={draw=RoseMain, fill=SoftRose, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=2.85cm},
+  tr/.style={draw=NavyMain, fill=SoftBlue, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=2.9cm},
+  ok/.style={draw=TealMain, fill=SoftTeal, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=2.85cm},
+  arr/.style={-{Stealth[length=2.1mm]}, thick, color=SlateText}
+]
+  \node[bc] (bc) {\textbf{1. Set-Aware BC}\\(nếu $E_{\mathrm{BC}}>0$, TLE)\\Hoán vị $\mathcal{M}_t^*$ từng epoch\\Teacher: \texttt{rolling\_milp}};
+  \node[tr, right=of bc] (col) {\textbf{2. Rollout (\texttt{collect})}\\Chạy $B_{\mathrm{ep}}$ tập\\Bootstrap $V(o_T)$ khi\\ \texttt{truncated=True}};
+  \node[tr, right=of col] (gae) {\textbf{3. GAE \& Chuẩn hóa}\\Tính $\hat{A}_t$, chuẩn hóa\\minibatch ($\mu=0,\sigma=1$)\\Tính $L_t, \Delta\ell_t, \rho_t$};
+  \node[tr, right=of gae] (ppo) {\textbf{4. Cập nhật PPO}\\Clip Loss + Value Clip\\Cắt grad riêng $0{,}5$\\Dừng nếu $\widehat{D}_{\mathrm{KL}}>\delta$};
+  \node[ok, right=of ppo] (val) {\textbf{5. Validation \& Save}\\Đánh giá tập \texttt{val}\\Lưu \texttt{best\_model.pt}};
+
+  \draw[arr] (bc) -- (col);
+  \draw[arr] (col) -- (gae);
+  \draw[arr] (gae) -- (ppo);
+  \draw[arr] (ppo) -- (val);
+  \draw[arr] (val.south) -- ++(0,-0.45) -| node[pos=0.25, below, font=\scriptsize, color=NavyMain] {Lặp $U_{\max}$ vòng PPO + Linear LR Anneal $\to 0{,}1\mathrm{lr}_0$} (col.south);
+\end{tikzpicture}}
+\caption{Pipeline huấn luyện đầy đủ từ khởi động ấm Set-Aware BC đến tinh chỉnh PPO.}
+\label{fig:train_pipe}
+\end{figure}
+
+Ba công thức cốt lõi quyết định sự ổn định trong vòng lặp Hình~\ref{fig:train_pipe}:
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+  \item \textbf{GAE tôn trọng cắt cụt} (\texttt{ppo.advantages}): Với $V_{\mathrm{next}} = V(o_T)$ khi \texttt{truncated=True} và $d_t^{\mathrm{cut}}=1$ tại cuối tập:
+    \begin{equation}
+      \delta_t = r_t + \gamma V_{\mathrm{next}} - V(o_t), \qquad \hat{A}_t = \delta_t + \gamma\lambda_{\mathrm{GAE}}(1-d_t^{\mathrm{cut}})\hat{A}_{t+1}, \qquad \hat{R}_t = \hat{A}_t + V_{\mathrm{old}}(o_t).
+    \end{equation}
+  \item \textbf{Chuẩn hóa theo số bước nhặt cạnh $L_t = \max(1, |\mathbf{e}_t| - \ind[\mathrm{force\_maximal}])$} (ngăn tỷ số PPO bùng nổ theo $S$):
+    \begin{align}
+      \Delta\ell_t &= \frac{\log\pi_{\theta_\pi}(\mathbf{e}_t|o_t) - \log\pi_{\theta_{\mathrm{old}}}(\mathbf{e}_t|o_t)}{L_t}, \qquad
+      \rho_t = \exp\!\big(\clamp(\Delta\ell_t, -10, 10)\big), \\
+      \mathcal{L}^{\mathrm{CLIP}}(\theta_\pi) &= -\E_t\!\Big[\min\!\big(\rho_t\hat{A}_t,\; \clip(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\big)\Big] - c_{\mathrm{ent}}\E_t\!\left[\frac{\mathcal{H}(\pi_{\theta_\pi}|o_t)}{L_t}\right], \\
+      \mathcal{L}^V(\theta_V) &= \frac{1}{2}\E_t\!\Big[\max\!\big((V-\hat{R}_t)^2,\; (V_{\mathrm{clip}}-\hat{R}_t)^2\big)\Big].
+    \end{align}
+  \item \textbf{Order-Invariant Set-Aware Causal BC} (\texttt{policy.set\_bc\_loss\_batch}, dùng $15$ epoch cho \texttt{starlink\_tle}): Tại mỗi epoch, hoán vị ngẫu nhiên tập cạnh của teacher $\pi \sim \mathrm{Perm}(\mathcal{M}_t^*)$ để sinh ngữ cảnh $S_k(\pi_{<k})$, rồi tính log-hợp lý trên \emph{toàn bộ tập cạnh teacher còn sót lại} $\mathcal{M}_{\ge k}^* = \{e_k, \dots, e_{K-1}\}$ bằng \texttt{logsumexp}:
+    \begin{equation}
+      \mathcal{L}_{\mathrm{Set\text{-}BC}}(\theta_\pi) = -\E_{(o_t, \mathcal{M}_t^*),\, \pi \sim \mathrm{Perm}(\mathcal{M}_t^*)}\!\left[\frac{1}{|\mathcal{M}_t^*|}\sum_{k=0}^{|\mathcal{M}_t^*|-1} \log \sum_{e \in \mathcal{M}_{\ge k}^*} \pi_{\theta_\pi}\!\big(e \mid o_t, S_k(\pi_{<k})\big)\right].
+    \end{equation}
+    Tổng thời gian suy luận mỗi khe chỉ là $O(L|\mathcal{E}|H^2 + K|\mathcal{E}|H) = O(S)$ (tuyến tính theo $S$).
+\end{enumerate}
+
+\vspace{-0.25cm}
+\subsection{Tóm tắt Kết quả Thực nghiệm Đã Xác minh (\texttt{v0.4.0}, 5 Seeds)}
+
+\begin{table}[H]
+\centering\small\setlength{\abovecaptionskip}{3pt}\setlength{\belowcaptionskip}{2pt}
+\caption{Các kết quả mốc chính từ \texttt{results/paper\_v04/} sau khi hoàn thiện \texttt{v0.4.0}.}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.02}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Thử nghiệm} & \textbf{Kết quả \texttt{Graph PPO (Full)}} & \textbf{Ý nghĩa đối chứng} \\
+\midrule
+\texttt{dynamic\_mesh} ($S=16$, 5 seeds) & \textbf{9965,4 $\pm$ 435,5 Gbit} ($\rho_{\mathrm{ATP}}=14{,}0\%$) & Vượt \texttt{DuJo} (+52,1\%), \texttt{Persistence} (+31,6\%), \texttt{Lookahead} (+11,8\%) \\
+Zero-shot Scaling ($S=16\to 128$) & \textbf{9705,1 $\to$ 9028,2 Gbit} ($3{,}18 \to 17{,}16$~ms) & Thắng \texttt{MLP PPO} ở cả $4$ cấp quy mô (+515 đến +629 Gbit), $O(S)$ \\
+ATP Delay Sweep ($\tau=50$~s, $d=5$) & \textbf{6878,5 Gbit} (\texttt{MLP}: 7206,8) & Vượt \texttt{Rolling MILP} ($4775{,}7$) vốn bị mù khi $d_e > W=4$ \\
+Exact DP Oracle ($S=6, T=5$) & \textbf{656,91 Gbit} (\textbf{89,7\%} chuẩn toàn cục) & Chỉ mất $1{,}85$~ms/khe --- nhanh hơn Exact DP $5115\times$ \\
+\texttt{starlink\_tle} ($S=24$, 5 seeds) & \textbf{2668,1 $\pm$ 149,2 Gbit} (seed 2026: 2927,2) & Vượt toàn bộ heuristic; tắt Dual tụt còn $2573{,}2$ ($90{,}4$ starts) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\vspace{-0.15cm}
+\subsection{Hướng dẫn Thực hành Song song trên Notebook \texttt{solution\_walkthrough.ipynb}}
+
+Bảng~\ref{tab:nb_map} chỉ ra chính xác từng phần trong notebook tương tác \texttt{solution\_walkthrough.ipynb} (tại thư mục \texttt{notebooks/}) giúp bạn chạy kiểm chứng trực tiếp từng công thức toán học ở trên bằng Python:
+
+\vspace{-0.35cm}
+\begin{table}[H]
+\centering\small\setlength{\abovecaptionskip}{3pt}\setlength{\belowcaptionskip}{2pt}
+\caption{Ánh xạ tuyến tính giữa Tài liệu 2 và Notebook thực thi từng bước.}
+\label{tab:nb_map}
+\resizebox{\textwidth}{!}{%
+\renewcommand{\arraystretch}{1.0}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Phần trong \texttt{solution\_walkthrough.ipynb}} & \textbf{Nội dung kiểm chứng bằng mã nguồn thực \texttt{leo\_graph\_rl}} \\
+\midrule
+Phần 1: Môi trường \& ATP State Machine & In tensor \texttt{OBS\_VERSION=3}, chạy $4$ khe giữ cạnh kiểm tra $h_t: 0\to 1\to 2$ \& $a_t: 0\to 1$, $\lambda_{e,t}, \psi_{e,t}$ \\
+Phần 2: Khởi tạo \texttt{GraphActorCritic} & Kiểm tra tách rời $\theta_\pi \cap \theta_V = \emptyset$ và phân phối xác suất gần đều từ orthogonal gain \\
+Phần 3: Giải phẫu \texttt{\_GraphLayer} & Chạy tay từng tầng $l=0,1,2$, in chuẩn $\bar{m}^{\mathrm{ISL}}, \bar{m}^{\mathrm{sat}}$ và chứng minh $\Delta e_{uv}=0$ khi $v_{uv}=0$ \\
+Phần 4: AR Masked Decoder vs \texttt{--no-ar} & Theo dõi từng bước $k$: $|\mathcal{A}_k|$, top-3 cạnh, $\|S_k\|_2$, so khớp \texttt{sample} vs \texttt{evaluate\_batch} \\
+Phần 5: Truncation-Aware GAE \& PPO & Chạy \texttt{collect}, kiểm tra bootstrap tại \texttt{truncated=True}, $L_t, \rho_t$, \texttt{approx\_kl} và tách clip $0{,}5$ \\
+Phần 6: Order-Invariant Set-Aware BC & Kiểm nghiệm hoán vị ngẫu nhiên \texttt{set\_bc\_loss\_batch} và vòng tối ưu hạ NLL \\
+Phần 7: Chạy đối chứng \& Vẽ biểu đồ & So sánh trực quan với \texttt{Greedy}, \texttt{Persistence}, \texttt{Lookahead Persistence} trên biểu đồ tích lũy \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\vspace{-0.35cm}
+\begin{thebibliography}{5}
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{0pt}
+\footnotesize
+\bibitem{touvron2021} H.~Touvron et al., ``Going deeper with image transformers (LayerScale),'' in \textit{Proc. IEEE/CVF ICCV}, pp.~32--42, 2021.
+\bibitem{schulman2016} J.~Schulman et al., ``High-dimensional continuous control using generalized advantage estimation,'' in \textit{Proc. ICLR}, 2016.
+\bibitem{schulman2017} J.~Schulman et al., ``Proximal policy optimization algorithms,'' \textit{arXiv:1707.06347}, 2017.
+\end{thebibliography}
+
+\end{document}

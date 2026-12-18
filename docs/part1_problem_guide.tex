@@ -1,0 +1,440 @@
+\documentclass[11pt,a4paper]{article}
+
+% =====================================================================
+% Tài liệu 1: Kiến thức Nền tảng & Phát biểu Bài toán Lập lịch LISL
+% Biên dịch: tectonic -X compile part1_problem_guide.tex --keep-logs
+% =====================================================================
+\usepackage{fontspec}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{Noto Sans Mono}[Scale=0.86]
+
+\usepackage[top=2.1cm,bottom=2.1cm,left=2.1cm,right=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
+\usepackage{fancyhdr}
+\usepackage[hidelinks,colorlinks=true,linkcolor=NavyMain,citecolor=TealMain,urlcolor=NavyMain]{hyperref}
+
+\definecolor{NavyMain}{RGB}{15,44,89}
+\definecolor{TealMain}{RGB}{15,118,110}
+\definecolor{AmberMain}{RGB}{180,83,9}
+\definecolor{CrimsonMain}{RGB}{185,28,28}
+\definecolor{SlateText}{RGB}{51,65,85}
+\definecolor{SoftBlue}{RGB}{239,246,255}
+\definecolor{SoftTeal}{RGB}{240,253,250}
+\definecolor{SoftAmber}{RGB}{255,251,235}
+\definecolor{SoftRed}{RGB}{254,242,242}
+\definecolor{SoftGray}{RGB}{248,250,252}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Định nghĩa}
+\newtheorem{example}{Ví dụ minh họa}
+\newtheorem{remark}{Lưu ý quan trọng}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateText} Phần 1: Kiến thức Nền tảng \& Mô hình Bài toán}
+\fancyhead[R]{\small\color{SlateText} \texttt{leo\_graph\_rl v0.4.0}}
+\fancyfoot[C]{\small\color{SlateText} Trang \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbb{I}}
+\DeclareMathOperator{\clip}{clip}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=3pt, topsep=3pt}
+
+\begin{document}
+
+% =====================================================================
+% TIÊU ĐỀ & LỘ TRÌNH ĐỌC
+% =====================================================================
+\begin{center}
+  {\small\sffamily\bfseries\color{TealMain} TÀI LIỆU HƯỚNG DẪN TUYẾN TÍNH --- TẬP 1 / 2}\\[0.25cm]
+  {\LARGE\bfseries\color{NavyMain} Kiến thức Nền tảng \& Mô hình Toán học Bài toán\\[0.1cm]
+  Lập lịch Liên kết Quang Liên vệ tinh Động nhận biết Trễ ATP}\\[0.35cm]
+  {\normalsize Tác giả: \textbf{Trần Tuấn Dũng} \quad|\quad GitHub: \href{https://github.com/dungevans}{\texttt{https://github.com/dungevans}} \quad|\quad Phiên bản: \texttt{v0.4.0}}
+\end{center}
+\vspace{0.15cm}
+
+\begin{tcolorbox}[colback=SoftBlue, colframe=NavyMain, arc=3pt, boxrule=0.8pt, title={\textbf{\sffamily Lộ trình đọc tuyến tính của Tài liệu 1}}]
+Tài liệu này được thiết kế để người đọc đi từ con số $0$ theo đúng $4$ bước tuyến tính:
+\begin{enumerate}
+  \item \textbf{Mục 1 (Kiến thức phải biết trước):} Ôn tập chính xác các công cụ toán học nền tảng---đồ thị ghép cặp $1$-matching, đồ thị hai tầng, Quy hoạch Tuyến tính (LP) \& giá bóng đối ngẫu (\textit{shadow price}), và Quá trình Quyết định Markov (MDP) nhân quả.
+  \item \textbf{Mục 2 (Bối cảnh vật lý \& Nút thắt ATP):} Giải thích cơ chế trễ Bắt--Bám--Hướng búp tia (ATP), hiện tượng \emph{đảo mạch vô ích (ATP thrashing)}, và kênh quang FSO chùm tia Gaussian.
+  \item \textbf{Mục 3 (Phát biểu bài toán \& Vòng lặp môi trường):} Trình bày từng phương trình mục tiêu, $6$ ràng buộc (C1)--(C6), bài toán LP định tuyến nhúng, tín hiệu đối ngẫu và chuẩn quan sát bất biến quy mô \texttt{OBS\_VERSION=3}.
+  \item \textbf{Mục 4 (Thuật toán cổ điển \& Động lực chuyển sang Graph RL):} Phân tích vì sao mọi thuật toán từng khe đều gãy trước ATP và vì sao MILP đa khe quá chậm khi mở rộng quy mô, dẫn thẳng sang \textbf{Tập 2 (Giải pháp Graph PPO)}.
+\end{enumerate}
+\end{tcolorbox}
+
+% =====================================================================
+% PHẦN 1: KIẾN THỨC NỀN TẢNG PHẢI BIẾT
+% =====================================================================
+\section{Kiến thức Nền tảng Cần Biết Trước Khi Đọc Bài toán}
+
+Để hiểu trọn vẹn phát biểu bài toán ở Mục~3 mà không bị vấp ở các ký hiệu toán học, bạn cần nắm vững $4$ khái niệm cốt lõi sau đây.
+
+\subsection{Lý thuyết Đồ thị và Bài toán Ghép cặp (\textit{1-Matching})}
+
+Một \textbf{đồ thị vô hướng} được ký hiệu là $\mathcal{G} = (\mathcal{V}, \mathcal{E})$, trong đó $\mathcal{V}$ là tập hữu hạn các đỉnh ($|\mathcal{V}|=N$) và $\mathcal{E} \subseteq \{\{u,v\} : u,v \in \mathcal{V}, u \neq v\}$ là tập các cạnh ứng viên ($|\mathcal{E}|=M$). Với mỗi đỉnh $u \in \mathcal{V}$, ký hiệu $\delta(u) = \{e \in \mathcal{E} : u \in e\}$ là tập hợp tất cả các cạnh chạm vào đỉnh $u$.
+
+\begin{definition}[1-Matching và Tính cực đại]
+Một tập con cạnh $\mathcal{M} \subseteq \mathcal{E}$, biểu diễn bằng véc-tơ nhị phân $c \in \{0,1\}^M$ ($c_e=1 \iff e \in \mathcal{M}$), được gọi là một \textbf{$1$-matching} (ghép cặp một-một) nếu mỗi đỉnh có tối đa một cạnh được chọn chạm vào nó:
+\begin{equation}
+  \sum_{e \in \delta(u)} c_e \le 1, \qquad c_e \in \{0,1\}, \qquad \forall u \in \mathcal{V}.
+  \label{eq:bg_matching}
+\end{equation}
+Nếu ta ký hiệu thêm mặt nạ khả dụng $v_e \in \{0,1\}$ (chỉ được chọn cạnh khi $v_e=1$, tức $c_e \le v_e$), cần phân biệt rạch ròi hai khái niệm hay gây nhầm lẫn:
+\begin{itemize}
+  \item \textbf{Ghép cặp cực đại theo tập (\textit{Maximal Matching}):} Không còn bất kỳ cạnh khả dụng nào có thể thêm vào $\mathcal{M}$ mà không vi phạm ràng buộc~\eqref{eq:bg_matching}. Có rất nhiều maximal matching với tổng trọng số khác nhau.
+  \item \textbf{Ghép cặp trọng số cực đại (\textit{Maximum Weight Matching -- MWM}):} Tìm $1$-matching khả dụng tối đa hóa tổng trọng số $\sum_{e\in\mathcal{E}} w_e c_e$. Trên đồ thị tổng quát, bài toán này giải được trong thời gian đa thức bằng thuật toán Blossom của Edmonds~\cite{edmonds1965} (gọi qua hàm \texttt{max\_weight\_matching} của \texttt{networkx}).
+\end{itemize}
+\end{definition}
+
+\subsection{Đồ thị Hai Tầng và Phép Co Cụm (Two-Level Graph Coarsening)}
+
+Điểm đặc biệt của bài toán trong dự án này là quyết định xảy ra ở \textbf{tầng chi tiết} (đầu cuối phần cứng), nhưng luồng dữ liệu lại chảy ở \textbf{tầng tổng hợp} (cụm vệ tinh):
+\begin{itemize}
+  \item Có $S$ siêu nút (cụm) đánh số $\mathcal{S} = \{0, 1, \dots, S-1\}$.
+  \item Có $N$ đỉnh con (cổng kết nối) $\mathcal{V} = \{0, 1, \dots, N-1\}$ và mỗi đỉnh con thuộc về đúng một siêu nút qua ánh xạ phân hoạch cố định:
+  \begin{equation}
+    \sigma: \mathcal{V} \to \mathcal{S}, \qquad \mathcal{V}_s = \sigma^{-1}(s) = \{u \in \mathcal{V} : \sigma(u) = s\}.
+    \label{eq:bg_partition}
+  \end{equation}
+  \item Các cạnh ứng viên $e=\{u,v\} \in \mathcal{E}$ chỉ nối hai đỉnh con nằm ở hai siêu nút khác nhau ($\sigma(u) \neq \sigma(v)$). Khi có nhiều cạnh $e$ nối cùng một cặp siêu nút $\{i,j\}$, dung lượng tầng tổng hợp đơn giản là \textbf{tổng dung lượng các cạnh đang hoạt động}:
+  \begin{equation}
+    \bar{C}_{ij} = \sum_{e=\{u,v\}\in\mathcal{E} : \{\sigma(u),\sigma(v)\}=\{i,j\}} a_e C_e.
+    \label{eq:bg_agg}
+  \end{equation}
+\end{itemize}
+
+\begin{example}[Ví dụ nhỏ 3 siêu nút]
+Giả sử vệ tinh $0$ có $2$ cổng $\{u_0, u_1\}$, vệ tinh $1$ có $2$ cổng $\{u_2, u_3\}$. Nếu cả hai liên kết $\{u_0, u_2\}$ (dung lượng $8$~Gbps) và $\{u_1, u_3\}$ (dung lượng $7$~Gbps) cùng sẵn sàng ($a=1$), thì ở tầng cổng đó là hai cạnh rời nhau thỏa mãn~\eqref{eq:bg_matching}, còn ở tầng định tuyến giữa vệ tinh $0$ và $1$ chúng gộp thành một đường ống logic duy nhất có dung lượng $\bar{C}_{01} = 8 + 7 = 15$~Gbps. Các cổng nằm trong cùng một vệ tinh $s$ trao đổi dữ liệu qua bộ định tuyến nội bộ ngay trên bo mạch với độ trễ chuyển mạch bằng $0$.
+\end{example}
+
+\subsection{Định tuyến Dijkstra, Quy hoạch Tuyến tính (LP) và Giá Bóng Đối ngẫu}
+
+Cho đồ thị tầng vệ tinh với dung lượng cung $\bar{C}_{ij} > 0$, để ưu tiên các liên kết băng thông rộng và tránh đường hẹp, trọng số đường đi trên mỗi cung $(i,j)$ được đặt nghịch đảo theo dung lượng:
+\begin{equation}
+  w_{ij} = \frac{1}{\bar{C}_{ij}}.
+  \label{eq:bg_dijkstra}
+\end{equation}
+Khi cố định đường đi ngắn nhất $P_{sd}$ (tìm bằng thuật toán Dijkstra theo tổng trọng số $w_{ij}$) cho mỗi cặp nguồn--đích $(s,d) \in \mathcal{K}$, việc tìm lưu lượng lớn nhất $q_{sd} \ge 0$ có thể đẩy qua mạng mà không làm tràn dung lượng cung, công suất phát của nguồn hay nhu cầu của đích là một bài toán \textbf{Quy hoạch Tuyến tính (Linear Programming -- LP)}:
+\begin{align}
+  \max_{q \ge 0} \quad & \sum_{(s,d)\in\mathcal{K}} q_{sd} \\
+  \text{s.t.} \quad & \sum_{(s,d):\, (i,j)\in P_{sd}} q_{sd} \le \bar{C}_{ij} \quad (\text{biến đối ngẫu } \mu_{ij}), \qquad \forall (i,j).
+\end{align}
+
+\begin{tcolorbox}[colback=SoftTeal, colframe=TealMain, arc=2pt, boxrule=0.7pt, title={\textbf{\sffamily Hiểu đúng bản chất "Giá Bóng Đối ngẫu" (LP Shadow Price)}}]
+Mỗi ràng buộc $\le \bar{C}_{ij}$ trong LP đi kèm một \textbf{biến đối ngẫu (dual variable)} $\mu_{ij}$. Trong chuẩn chuẩn hóa $\min (-c^\top x)$ của \texttt{scipy.optimize.linprog} / HiGHS, $\mu_{ij} \le 0$ và đại lượng không âm $-\mu_{ij} \ge 0$ chính là \textbf{tốc độ tăng của tổng thông lượng toàn mạng $\partial Y^* / \partial \bar{C}_{ij}$} nếu đường ống $(i,j)$ được nới thêm $1$ Gbps:
+\begin{equation}
+  \lambda_{ij} = \max(-\mu_{ij},\; -\mu_{ji},\; 0) \in [0, 1].
+\end{equation}
+\begin{itemize}
+  \item Nếu đường ống $(i,j)$ đang rảnh (dùng dưới $\bar{C}_{ij}$): theo điều kiện bù yếu KKT, $\lambda_{ij} = 0$ (thêm băng thông vào đây không tăng thêm tổng lưu lượng).
+  \item Nếu đường ống $(i,j)$ đang là \textbf{nút thắt cổ chai} nghẽn $100\%$ trực tiếp chặn một luồng từ nguồn sang đích: $\lambda_{ij} = 1{,}0$ (nới $1$ Gbps sẽ lập tức giao thêm $1$ Gbps). Nếu chia sẻ nhiều nhánh, $\lambda_{ij} \in (0,1)$.
+\end{itemize}
+\end{tcolorbox}
+
+\subsection{Quá trình Quyết định Markov (MDP) và Ranh giới Nhân quả (Causality)}
+
+Một \textbf{MDP chân trời hữu hạn} được định nghĩa bởi bộ $5$ thành phần $(\mathcal{O}, \mathcal{A}, \mathcal{P}, r, \gamma)$:
+\begin{itemize}
+  \item $\mathcal{O}$: không gian quan sát $o_t$ mà tác tử được phép nhìn thấy tại bước thời gian $t$.
+  \item $\mathcal{A}(o_t)$: không gian hành động hợp lệ phụ thuộc trạng thái (trong bài toán này là tập các $1$-matching khả dụng).
+  \item $\mathcal{P}(o_{t+1} \mid o_t, c_t)$: quy luật chuyển trạng thái vật lý của môi trường sau khi thi hành hành động $c_t$.
+  \item $r_t = r(o_t, c_t) \in \R$: phần thưởng tức thời tại bước $t$, và \textbf{lợi tức chiết khấu tương lai} từ bước $t$ là:
+  \begin{equation}
+    G_t = \sum_{k=0}^{T-1-t} \gamma^k\, r_{t+k} + \gamma^{T-t} V(o_T), \qquad \gamma \in [0,1).
+    \label{eq:bg_return}
+  \end{equation}
+\end{itemize}
+
+\begin{remark}[Hai khái niệm sống còn: \texttt{Truncated} vs \texttt{Terminated} và Tính Nhân quả]
+\begin{enumerate}
+  \item \textbf{Phân biệt \texttt{terminated} và \texttt{truncated}:} Khi mô phỏng dừng ở khe $t=T$ chỉ vì hết thời lượng quan sát ($60$ khe) chứ hệ thống không "chết", ta phải gán \texttt{terminated=False, truncated=True}. Điều này báo cho thuật toán RL phải cộng thêm ước lượng giá trị tương lai $V(o_T)$ ở vế phải phương trình~\eqref{eq:bg_return}, nếu ép về $0$ tác tử sẽ hành xử thiển cận ở các khe gần cuối.
+  \item \textbf{Nguyên tắc nhân quả (0\% Future Leakage):} Bộ điều khiển tại khe $t$ chỉ được biết: (i) trạng thái phần cứng hiện tại và khe trước, (ii) \emph{lịch dự báo hình học quỹ đạo} xác định $v_{e, t:t+W_p}$ (do quỹ đạo vệ tinh tính trước được bằng cơ học thiên thể), và \textbf{tuyệt đối không được nhìn trộm} nhu cầu lưu lượng tương lai $D_{v, t+1:T}$ hay công suất gateway tương lai $G_{g, t+1:T}$.
+\end{enumerate}
+\end{remark}
+
+% =====================================================================
+% PHẦN 2: BỐI CẢNH VẬT LÝ & BẢN CHẤT ATP THRASHING
+% =====================================================================
+\section{Bối cảnh Vật lý \& Bản chất Hiện tượng ATP Thrashing}
+
+\subsection{Kiến trúc Vật lý Hai Tầng của Mạng Vệ tinh Quang LEO}
+
+Xét một chòm sao gồm $S$ vệ tinh quỹ đạo tầm thấp (LEO) truyền dữ liệu tốc độ cao bằng các \textbf{liên kết quang liên vệ tinh (LISL)}. Mỗi vệ tinh mang $N_{\mathrm{LCT}}$ đầu cuối thu phát laser (LCT), mỗi LCT chỉ có một cụm gương hướng chùm tia duy nhất nên tại một thời điểm chỉ nối được với tối đa một LCT đối tác trên vệ tinh khác. Toàn bộ hoạt động vật lý của một khe thời gian rời rạc $\Delta t$ (mặc định $\Delta t = 10$~s) diễn ra qua hai tầng tách biệt như ở Hình~\ref{fig:sys_arch}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.8cm and 1.9cm,
+  blk/.style={draw=NavyMain, fill=SoftBlue, rounded corners=4pt, thick, align=center, font=\small, inner sep=7pt},
+  atp/.style={draw=AmberMain, fill=SoftAmber, rounded corners=4pt, thick, align=center, font=\small, inner sep=7pt},
+  flow/.style={draw=TealMain, fill=SoftTeal, rounded corners=4pt, thick, align=center, font=\small, inner sep=7pt},
+  arr/.style={-{Stealth[length=2.4mm]}, thick, color=SlateText}
+]
+  \node[blk, text width=4.1cm] (l1) {\textbf{Tầng 1: Đồ thị Đầu cuối}\\$\mathcal{G}_{\mathrm{term}} = (\mathcal{V}, \mathcal{E})$\\ Chọn ghép cặp $c_t \in \{0,1\}^M$\\ (Mỗi LCT tối đa 1 đối tác)};
+  \node[atp, right=of l1, text width=4.3cm] (atpbox) {\textbf{Máy Trạng thái ATP Nhân quả}\\Tuổi giữ liên tiếp $h_{e,t}$\\ Khóa đủ $d_e = \lceil \tau_{\mathrm{ATP}}/\Delta t \rceil$ khe\\ $\Rightarrow$ Sẵn sàng $a_{e,t} \in \{0,1\}$};
+  \node[flow, right=of atpbox, text width=4.4cm] (l2) {\textbf{Tầng 2: Đồ thị Vệ tinh \& LP}\\$\mathcal{G}_{\mathrm{sat}}(t) = (\mathcal{S}, \bar{C}_{ij,t})$\\ Định tuyến Dijkstra + HiGHS LP\\ $\Rightarrow$ Thông lượng $\Phi_t$ \& Giá $\lambda_{e,t}$};
+
+  \draw[arr] (l1) -- node[above, align=center, font=\scriptsize, color=SlateText] {Hành động\\$c_t$} (atpbox);
+  \draw[arr] (atpbox) -- node[above, align=center, font=\scriptsize, color=SlateText] {Link sẵn sàng\\$a_t$} (l2);
+  \draw[arr, dashed] (l2.south) -- ++(0,-0.65) -| node[pos=0.25, below, font=\scriptsize, color=TealMain] {Phản hồi trạng thái $h_{e,t+1}$ và giá tắc nghẽn đối ngẫu $\lambda_{e,t}, \psi_{e,t}$ cho khe $t+1$} (l1.south);
+\end{tikzpicture}}
+\caption{Sơ đồ khối hai tầng vật lý kết nối bởi máy trạng thái ATP nhân quả.}
+\label{fig:sys_arch}
+\end{figure}
+
+\subsection{Cơ chế Trễ Bắt--Bám--Hướng Búp tia (ATP) \& Hiện tượng Đảo Mạch Vô Ích}
+
+Khác với sóng vô tuyến RF phát tán rộng, chùm tia laser hồng ngoại ($\lambda_0 = 1{,}55\,\mu\text{m}$) có góc phân kỳ cực hẹp ($\sim 100\,\mu\text{rad}$). Do đó, mỗi khi một cặp LCT chuyển sang bắt tay với đối tác mới, bộ điều khiển cơ--quang phải trải qua pha \textbf{Acquisition, Tracking, and Pointing (ATP)} kéo dài $\tau_{\mathrm{ATP}} \in [10, 50]$~s: quay gimbal thô, quét tia dẫn hướng beacon, căn chỉnh gương nhanh FSM và khóa vòng bám quang học.
+
+Quy đổi sang thời gian rời rạc với khe $\Delta t$, số khe khóa gương cần thiết trước khi truyền được bit đầu tiên là:
+\begin{equation}
+  d_e = \left\lceil \frac{\tau_{\mathrm{ATP}}}{\Delta t} - 10^{-12} \right\rceil \in \Z_{\ge 0} \qquad (\text{mặc định } \tau_{\mathrm{ATP}}=20\text{ s},\; \Delta t=10\text{ s} \Rightarrow d_e = 2\text{ khe}).
+  \label{eq:atp_delay_slots}
+\end{equation}
+
+Hình~\ref{fig:atp_timeline} minh họa trực tiếp diễn biến $6$ khe liên tiếp của một cạnh $e$ có $d_e=2$. Ở hai khe đầu ($t=0,1$), dù đã chọn $c_{e,t}=1$ (chiếm mất LCT không cho nối hướng khác), tuổi giữ $h_{e,t} < 2$ nên cờ sẵn sàng $a_{e,t} = 0$ (tốc độ truyền $0$~Gbit). Chỉ từ $t=2,3$ khi $h_{e,t} \ge 2$, cạnh mới truyền được dữ liệu ($a_{e,t}=1$). Nếu tại $t=4$ thuật toán đổi ý cắt liên kết ($c_{e,4}=0$), đồng hồ tuổi lập tức sụp về $0$ ($h_{e,5}=0$); khi nối lại ở $t=5$ phải trả lại đủ $2$ khe $0$~Gbit từ đầu! Hiện tượng bộ giải thiển cận đổi cạnh liên tục khiến LCT kẹt vĩnh viễn trong pha $a_{e,t}=0$ được gọi là \textbf{ATP thrashing}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  x=2.45cm, y=0.72cm,
+  cell/.style={draw=SlateText!60, minimum width=2.20cm, minimum height=0.52cm, align=center, font=\footnotesize},
+  acq/.style={cell, fill=SoftAmber, draw=AmberMain},
+  rdy/.style={cell, fill=SoftTeal, draw=TealMain, font=\bfseries\footnotesize},
+  idl/.style={cell, fill=SoftRed, draw=CrimsonMain}
+]
+  \node[anchor=east, font=\bfseries\footnotesize, color=NavyMain] at (-0.15, 3.0) {Khe thời gian $t$};
+  \node[anchor=east, font=\bfseries\footnotesize, color=NavyMain] at (-0.15, 2.0) {Chọn $c_{e,t}$};
+  \node[anchor=east, font=\bfseries\footnotesize, color=NavyMain] at (-0.15, 1.0) {Mở mới $b_{e,t}$};
+  \node[anchor=east, font=\bfseries\footnotesize, color=NavyMain] at (-0.15, 0.0) {Tuổi giữ $h_{e,t}$};
+  \node[anchor=east, font=\bfseries\footnotesize, color=NavyMain] at (-0.15, -1.0) {Sẵn sàng $a_{e,t}$};
+
+  \foreach \t in {0,1,2,3,4,5} {
+    \node[font=\bfseries\footnotesize, color=TealMain] at (\t + 0.5, 3.0) {$t=\t$};
+  }
+  \node[acq] at (0.5, 2.0) {$c=1$};
+  \node[acq] at (1.5, 2.0) {$c=1$};
+  \node[rdy] at (2.5, 2.0) {$c=1$};
+  \node[rdy] at (3.5, 2.0) {$c=1$};
+  \node[idl] at (4.5, 2.0) {$c=0$ (ngắt)};
+  \node[acq] at (5.5, 2.0) {$c=1$ (nối lại)};
+
+  \node[acq] at (0.5, 1.0) {$b=1$ (mở)};
+  \node[cell] at (1.5, 1.0) {$b=0$};
+  \node[cell] at (2.5, 1.0) {$b=0$};
+  \node[cell] at (3.5, 1.0) {$b=0$};
+  \node[idl] at (4.5, 1.0) {$b=0$};
+  \node[acq] at (5.5, 1.0) {$b=1$ (mở lại)};
+
+  \node[cell] at (0.5, 0.0) {$h=0 < 2$};
+  \node[cell] at (1.5, 0.0) {$h=1 < 2$};
+  \node[rdy]  at (2.5, 0.0) {$h=2 \ge 2$};
+  \node[rdy]  at (3.5, 0.0) {$h=2 \ge 2$};
+  \node[idl]  at (4.5, 0.0) {$2 \to 0$};
+  \node[cell] at (5.5, 0.0) {$h=0 < 2$};
+
+  \node[acq] at (0.5, -1.0) {$a=0$ (0 G)};
+  \node[acq] at (1.5, -1.0) {$a=0$ (0 G)};
+  \node[rdy] at (2.5, -1.0) {$a=1$ (Truyền)};
+  \node[rdy] at (3.5, -1.0) {$a=1$ (Truyền)};
+  \node[idl] at (4.5, -1.0) {$a=0$ (Rỗi)};
+  \node[acq] at (5.5, -1.0) {$a=0$ (0 G)};
+\end{tikzpicture}}
+\caption{Dòng thời gian tiến hóa trạng thái ATP ($d_e=2$): ngắt ở $t=4$ xóa sạch tuổi $h$ về $0$ và gây lãng phí thêm $2$ khe làm nóng khi nối lại.}
+\label{fig:atp_timeline}
+\end{figure}
+
+\subsection{Mô hình Kênh Quang FSO Chùm tia Gaussian (\texttt{orbits.py})}
+
+Trên bộ dữ liệu quỹ đạo thực \texttt{starlink\_tle}, khoảng cách nghiêng $z$ giữa hai vệ tinh biến thiên liên tục từ vài trăm km tới giới hạn tầm nhìn $3500$~km. Dưới rung lắc sai số trỏ tia Rayleigh độ lệch chuẩn $\sigma_j = 10\,\mu\text{rad}$ (ngưỡng gián đoạn $\epsilon_0 = 10^{-3} \Rightarrow \theta_{\max} = \sigma_j \sqrt{-2\ln \epsilon_0}$), cường độ tâm và dung lượng cận dưới của liên kết quang tuân theo chùm tia Gaussian~\cite{gu2026dujo}:
+\begin{align}
+  w_0 &= \frac{\lambda_0}{\pi(\theta_{\mathrm{div}}/2)}, \qquad z_R = \frac{\pi w_0^2}{\lambda_0}, \qquad w(z) = w_0\sqrt{1 + (z/z_R)^2}, \\
+  I(z) &= \frac{2P_t}{\pi w_0^2}\left(\frac{w_0}{w(z)}\right)^2 \exp\!\left(-\frac{2(\theta_{\max} z)^2}{w(z)^2}\right), \\
+  \mathrm{SNR}(z) &= \frac{(I(z)\, A_r\, \eta)^2}{2\pi e\, i_n^2}, \qquad
+  C_{\mathrm{FSO}}(z) = (1 - \epsilon_0)\frac{B}{2}\log_2\!\big(1 + \mathrm{SNR}(z)\big),
+  \label{eq:fso_gaussian}
+\end{align}
+với $\lambda_0=1{,}55\,\mu\text{m}, \theta_{\mathrm{div}}=100\,\mu\text{rad}, P_t=20\text{ W}, B=1\text{ GHz}, A_r=10^{-2}\,\text{m}^2, \eta=0{,}5\text{ A/W}, i_n=3\times 10^{-7}\text{ A}$. Hệ quả vật lý là dung lượng suy giảm cực mạnh theo cự ly: $4{,}762$~Gbps tại $500$~km, $0{,}979$~Gbps tại $2000$~km và chỉ còn $0{,}194$~Gbps tại $3500$~km.
+
+% =====================================================================
+% PHẦN 3: PHÁT BIỂU TOÁN HỌC TOÀN VẸN & VÒNG LẶP MÔI TRƯỜNG
+% =====================================================================
+\section{Phát biểu Toán học Toàn vẹn \& Vòng lặp Môi trường (\texttt{ATPLaserEnv})}
+
+\subsection{Quy trình 6 Bước Bên Trong Một Khe Mô phỏng \texttt{ATPLaserEnv.step(c\_t)}}
+
+Hình~\ref{fig:env_step} tóm tắt tuần tự toàn bộ phép tính xảy ra mỗi khi tác tử RL hoặc một baseline nộp véc-tơ hành động $c_t \in \{0,1\}^M$ vào môi trường \texttt{src/leo\_graph\_rl/env.py}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.45cm,
+  stepbox/.style={draw=NavyMain, fill=SoftBlue, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=2.45cm},
+  step2/.style={draw=TealMain, fill=SoftTeal, rounded corners=3pt, thick, align=center, font=\footnotesize, inner sep=5pt, text width=2.55cm},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=SlateText}
+]
+  \node[stepbox] (s1) {\textbf{1. Kiểm tra C1--C2}\\Kiểm tra $c_{e,t} \le v_{e,t}$ và $\sum_{e\in\delta(u)} c_{e,t}\le 1$};
+  \node[stepbox, right=of s1] (s2) {\textbf{2. Động học ATP}\\Tính $b_{e,t}$ (Eq.~\ref{eq:atp_start}) và $a_{e,t}$ (Eq.~\ref{eq:atp_ready})};
+  \node[step2, right=of s2] (s3) {\textbf{3. Co cụm Cung}\\Gộp $\bar{C}_{ij,t}$ trên $\mathcal{S}$ qua $a_{e,t} C_{e,t}$};
+  \node[step2, right=of s3] (s4) {\textbf{4. Dijkstra + HiGHS}\\Tìm $P_{sd,t}$ và giải LP tìm $Y_t^*, \mu_{ij,t}$};
+  \node[step2, right=of s4] (s5) {\textbf{5. Tín hiệu Đối ngẫu}\\Tính $\lambda_{e,t}$ (Eq.~\ref{eq:dual_p}) và $\psi_{e,t}$ (Eq.~\ref{eq:pot})};
+  \node[stepbox, right=of s5] (s6) {\textbf{6. Chuyển trạng thái}\\Cập nhật $h_{e,t+1}$, trả $r_t$ và $o_{t+1}$};
+
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (s4) -- (s5);
+  \draw[arr] (s5) -- (s6);
+\end{tikzpicture}}
+\caption{Pipeline nhân quả 6 bước bên trong hàm \texttt{ATPLaserEnv.step($c_t$)}.}
+\label{fig:env_step}
+\end{figure}
+
+\subsection{Hàm Mục tiêu, Động học Trạng thái và Hệ 6 Ràng buộc (C1)--(C6)}
+
+Cho chân trời $t \in \{0, \dots, T-1\}$ ($T=60$, mỗi khe $\Delta t = 10$~s). Tại mỗi khe $t$, sau khi chọn hành động ghép cặp $c_t = (c_{e,t})_{e\in\mathcal{E}} \in \{0,1\}^M$ (với quy ước khởi đầu $c_{e,-1}=0, h_{e,0}=0$), trạng thái ATP cập nhật chính xác theo ba phương trình:
+\begin{align}
+  b_{e,t} &= c_{e,t}\,(1 - c_{e,t-1}), \label{eq:atp_start}\\
+  a_{e,t} &= c_{e,t}\,\ind[h_{e,t} \ge d_e], \label{eq:atp_ready}\\
+  h_{e,t+1} &= c_{e,t}\,\min\!\big(d_e,\; h_{e,t} + 1\big). \label{eq:atp_age}
+\end{align}
+Tỷ lệ chiếm dụng ATP lãng phí trên toàn tập (dùng để đo mức độ \textit{ATP thrashing}) được định nghĩa là:
+\begin{equation}
+  \rho_{\mathrm{ATP}} = \frac{\sum_{t=0}^{T-1}\sum_{e\in\mathcal{E}} c_{e,t}\,(1 - a_{e,t})}{\max\!\big(1,\; \sum_{t=0}^{T-1}\sum_{e\in\mathcal{E}} c_{e,t}\big)} \in [0, 1].
+  \label{eq:rho_atp}
+\end{equation}
+
+Dung lượng cung tầng vệ tinh $\bar{C}_{ij,t} = \sum_{e:\{\sigma(u),\sigma(v)\}=\{i,j\}} a_{e,t} C_{e,t}$ tạo nên đồ thị $\mathcal{G}_t^{\mathrm{ready}}$ có trọng số $w_{ij,t}=1/\bar{C}_{ij,t}$. Với mỗi cặp nguồn--đích $(s,d) \in \mathcal{K}_t$ liên thông trên đường ngắn nhất Dijkstra $P_{sd,t}$, bài toán tối ưu toàn cục là cực đại hóa tổng dữ liệu truyền thành công (đơn vị Gbit):
+\begin{equation}
+  \max_{\{c_t, q_t\}_{t=0}^{T-1}} \;\; \sum_{t=0}^{T-1} \Delta t \cdot Y_t, \qquad \text{với } Y_t = \sum_{(s,d)\in\mathcal{K}_t} q_{sd,t},
+  \label{eq:obj_total}
+\end{equation}
+thỏa mãn đồng thời $6$ ràng buộc tại mọi $t \in \{0,\dots,T-1\}$:
+\begin{align}
+  \text{(C1) } 1\text{-Matching LCT:} &\quad \sum_{e \in \delta(u)} c_{e,t} \le 1, \quad c_{e,t} \in \{0,1\}, \qquad \forall u \in \mathcal{V}, \\
+  \text{(C2) Tầm nhìn thẳng (LOS/FoR):} &\quad c_{e,t} \le v_{e,t}, \qquad \forall e \in \mathcal{E}, \\
+  \text{(C3) Sẵn sàng ATP nhân quả:} &\quad a_{e,t} = c_{e,t}\,\ind[h_{e,t} \ge d_e], \quad h_{e,t+1} = c_{e,t}\min(d_e, h_{e,t}+1), \\
+  \text{(C4) Dung lượng cung vệ tinh:} &\quad \sum_{(s,d)\in\mathcal{K}_t : (i,j)\in P_{sd,t}} q_{sd,t} \le \bar{C}_{ij,t} \quad (\text{đối ngẫu } \mu_{ij,t} \le 0), \\
+  \text{(C5) Công suất trạm mặt đất (Gateway):} &\quad \sum_{d: (s,d)\in\mathcal{K}_t} q_{sd,t} \le G_{s,t}, \qquad \forall s \in \mathcal{S}, \\
+  \text{(C6) Nhu cầu đích \& Không âm:} &\quad \sum_{s: (s,d)\in\mathcal{K}_t} q_{sd,t} \le D_{d,t}, \quad q_{sd,t} \ge 0, \qquad \forall d \in \mathcal{S}.
+\end{align}
+
+\subsection{Tín hiệu Đối ngẫu LP, Phần thưởng RL và Không gian Quan sát \texttt{OBS\_VERSION=3}}
+
+Từ biến đối ngẫu $\mu_{ij,t} \le 0$ do bộ giải HiGHS LP trả về khi tối ưu $Y_t^*$ ở khe $t$, hai đại lượng hướng dẫn quyết định cho khe $t+1$ được trích xuất trong \texttt{routing.py}:
+\begin{enumerate}
+  \item \textbf{Giá tắc nghẽn trực tiếp} trên cạnh đang hoạt động ($a_{e,t}=1$):
+  \begin{equation}
+    \lambda_{e,t} = \clip\!\big(\max(-\mu_{ij,t},\; -\mu_{ji,t},\; 0),\; 0,\; 1\big) \in [0,1].
+    \label{eq:dual_p}
+  \end{equation}
+  \item \textbf{Tiềm năng đối ngẫu ứng viên} cho cạnh chưa hoạt động ($a_{e,t}=0$), đo lợi ích biên nếu kích hoạt liên kết nối hai vệ tinh $i$ và $j$:
+  \begin{equation}
+    \psi_{e,t} = \begin{cases}
+      \min\!\big(1{,}0,\; \sum_{a \in P_{\mathrm{SP}}(i,j)} \lambda_{a,t}\big), & \text{nếu } i,j \text{ cùng thành phần liên thông},\\
+      1{,}0, & \text{nếu khác thành phần, } G^{\mathrm{res}} > 0 \text{ và } D^{\mathrm{unmet}} > 0,\\
+      0{,}0, & \text{ngược lại.}
+    \end{cases}
+    \label{eq:pot}
+  \end{equation}
+\end{enumerate}
+
+Phần thưởng tại khe $t$ chuẩn hóa theo băng thông tham chiếu $B_0$ ($20$~Gbps ở \texttt{dynamic\_mesh}, $10$~Gbps ở \texttt{starlink\_tle}):
+\begin{equation}
+  r_t = \frac{\Delta t\, Y_t^*}{\Delta t\, B_0} - \alpha_{\mathrm{setup}}\sum_{e\in\mathcal{E}} b_{e,t} - \alpha_{\mathrm{unmet}}\!\left(1 - \frac{Y_t^*}{\sum_{i\in\mathcal{S}} D_{i,t}}\right),
+  \label{eq:reward_fn}
+\end{equation}
+trong đó cấu hình chuẩn nhân quả đặt $\alpha_{\mathrm{setup}}=\alpha_{\mathrm{unmet}}=0$ để tác tử tối đa hóa thuần túy tổng dữ liệu mà không bị méo bởi tham số phạt nhân tạo. Để chính sách học tại $S=16$ có thể chuyển thẳng (\textit{zero-shot}) lên $S=128$, toàn bộ các đại lượng lưu lượng trong \texttt{OBS\_VERSION=3} đều được chia cho hằng số bất biến quy mô $R_0$ (\texttt{rate\_scale\_gbps}) và tuyệt đối không chứa chỉ số phụ thuộc $S$ (Bảng~\ref{tab:obs3}).
+
+\begin{table}[H]
+\centering\small
+\caption{Cấu trúc véc-tơ quan sát bất biến quy mô \texttt{OBS\_VERSION=3} (\texttt{src/leo\_graph\_rl/env.py}).}
+\label{tab:obs3}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Tensor} & \textbf{Kích thước} & \textbf{Danh sách đặc trưng chính xác} \\
+\midrule
+\texttt{node\_features} $X_t$ & $\R^{N\times 5}$ & $[G_{\sigma(u),t}/R_0,\; D_{\sigma(u),t}/R_0,\; \texttt{port\_id}_u\in[-1,1],\; \deg^{\mathrm{vis}}_u/4,\; \ind(G_{\sigma(u),t}>0)]$ \\
+\texttt{edge\_features} $E_t$ & $\R^{M\times 11}$ & $[v_{e,t},\; C_{e,t}/R_0,\; \frac{\min(h_{e,t},d_e)}{\max(1,d_e)},\; c_{e,t-1},\; \tfrac{d_e}{5},\; \lambda_{e,t-1},\; a_{e,t-1},\; \bar{v}_{e,t:t+12},\; \ind(h_{e,t}\ge d_e),\; \psi_{e,t-1},\; \tfrac{\ell^{\mathrm{LP}}_{e,t-1}}{R_0}]$ \\
+\texttt{global\_features} $g_t$ & $\R^5$ & $[t/T,\; \bar{G}_t/R_0,\; \bar{D}_t/R_0,\; \min(\rho_{\mathrm{load},t},10)/10,\; \bar{v}_t]$ \\
+Cấu trúc đồ thị & -- & \texttt{edge\_index} $\in\Z^{2\times M}$, \texttt{action\_mask} $v_{\cdot,t} \in \{0,1\}^M$, \texttt{terminal\_satellite} $\sigma \in \Z^N$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Hai Bộ Kịch bản Thực nghiệm}
+\begin{enumerate}
+  \item \textbf{\texttt{dynamic\_mesh} ($S \in \{16, 32, 64, 128\}, T=60, \Delta t=10\text{ s}, \tau_{\mathrm{ATP}}=20\text{ s}$):} Hai mặt phẳng ($p=\lfloor S/2 \rfloor$), mỗi vệ tinh mang $2$ LCT và có $3$ loại cạnh tranh chấp cùng cổng: \texttt{intra} ($50\%$ ngắt $14/20$ khe, $6$--$9{,}5$~Gbps), \texttt{inter} ($11/16$ khe, $9$--$14$~Gbps), và \texttt{chord} bước $2$ ($10/18$ khe, $10$--$15$~Gbps). Hai gateway tại $\{0,p\}$ ($22\pm 2$~Gbps) và điểm nóng $3$ vệ tinh ($+6{,}5$~Gbps) nhảy $+3\bmod S$ mỗi $15$ khe.
+  \item \textbf{\texttt{starlink\_tle} ($S=24, T=60, \Delta t=10\text{ s}, \tau_{\mathrm{ATP}}=20\text{ s}$):} Quỹ đạo SGP4 thực $24$ vệ tinh Starlink ($2$ mặt phẳng, $4$ LCT/vệ tinh với \texttt{intra\_inter\_split}, $2$ gateway \texttt{top\_degree}), kênh FSO Gaussian~\eqref{eq:fso_gaussian} và tải \texttt{geo\_hotspot} ($6$ hub toàn cầu), chia xen kẽ $24$h thành \texttt{train=16, val=6, test=10} cửa sổ độc lập.
+\end{enumerate}
+
+% =====================================================================
+% PHẦN 4: THUẬT TOÁN CỔ ĐIỂN & ĐỘNG LỰC SANG GRAPH RL
+% =====================================================================
+\section{Các Thuật toán Cổ điển, Điểm Chết \& Động lực Chuyển sang Graph RL}
+
+Các thuật toán đối chứng cổ điển và tối ưu toán học được chia làm hai nhóm đối lập nhau trên trục \textit{Tốc độ -- Độ nhận biết ATP}:
+
+\begin{enumerate}
+  \item \textbf{Nhóm tối ưu từng khe mù ATP (\texttt{Greedy}, \texttt{Exact MWM}, \texttt{DuJo}, \texttt{Myopic MILP}):}
+    \begin{itemize}
+      \item \texttt{Greedy} / \texttt{Exact MWM}~\cite{edmonds1965}: Giải $\max_{\mathcal{M}} \sum_{e\in\mathcal{M}} C_{e,t}$ mỗi khe. Vì nhạy dao động $\pm 15\%$ của $C_{e,t}$, \texttt{Exact MWM} đảo ghép cặp liên tục ($\rho_{\mathrm{ATP}}=52{,}0\%$, tụt còn $3572{,}8$~Gbit).
+      \item \texttt{DuJo} (tái hiện từ \texttt{leo-sat-flow}~\cite{gu2026dujo}): Phân rã đối ngẫu Lagrangian theo hướng cặp vệ tinh $\Lambda_{ij}\ge 0$ bằng dưới-gradient Polyak:
+      \begin{equation}
+        g(\Lambda) = \sum_f (1 - \mathrm{cost}_f(\Lambda))r_f + \sum_{e\in M(\Lambda)} (\Lambda_{ij}+\Lambda_{ji})C_{e,t}, \qquad \Lambda \leftarrow [\Lambda + \eta_k(q_x - r_c)]_+.
+      \end{equation}
+      Khi $d_e=0$, \texttt{DuJo} thống trị với $19720{,}2$~Gbit; nhưng ngay khi áp vật lý ATP ($d_e=2$), nó mở mới tới $336{,}7$ lần ($\rho_{\mathrm{ATP}}=63{,}7\%$), sụp còn $6553{,}6$~Gbit và mất $140{,}49$~ms/khe.
+    \end{itemize}
+
+  \item \textbf{Nhóm Heuristic có nhớ hoặc nhìn trước (\texttt{Persistence}, \texttt{Dual Greedy}, \texttt{Lookahead Pers.}):}
+    \texttt{Persistence} giữ mọi cạnh khe trước nếu còn tầm nhìn ($7572{,}1$~Gbit), \texttt{Dual Greedy} giải phóng cạnh rỗi và chấm điểm theo tín hiệu đối ngẫu ($8352{,}8$~Gbit). Ở bản \texttt{v0.4.0}, thuật toán \texttt{Lookahead Persistence} kiểm tra độ dài tầm nhìn liên tục $L_{e,t}^{\mathrm{vis}}$ so với trễ ATP còn lại $d_e^{\mathrm{rem}}$ và tính hữu dụng $u_{e,t}$:
+    \begin{equation}
+      \mathrm{keep}(e) = c_{e,t-1}\cdot \ind\!\big[L_{e,t}^{\mathrm{vis}} > d_e^{\mathrm{rem}} \wedge u_{e,t}\big], \qquad
+      \mathrm{score}(e) = \frac{C_{e,t}\,(1 + \mathrm{signal}_e)\,(L_{e,t}^{\mathrm{vis}}/W_p)}{1 + d_e^{\mathrm{rem}}},
+    \end{equation}
+    đạt $8911{,}8$~Gbit ($0{,}06$~ms) nhưng vẫn là quy tắc cục bộ, không biết phối hợp đa chặng khi điểm nóng dịch chuyển.
+
+  \item \textbf{Nhóm tối ưu chính xác đa khe (\texttt{Rolling MILP} $W=4$ \& \texttt{Exact DP Oracle}):}
+    Trên cửa sổ $\tau \in \{0,\dots,W-1\}$, \texttt{Rolling MILP} (\texttt{milp.py}) tuyến tính hóa ATP chính xác không cần thêm biến nguyên cho $a_{e,\tau}$ ($a_{e,\tau}=0$ khi $\tau < d_e - h_{e,t_0}$ và $a_{e,\tau} \le c_{e,\ell}\;\forall \ell \in [\max(0,\tau-d_e),\tau]$). Dù đạt $11812{,}2$~Gbit ở $S=16, d_e=2$, \texttt{Rolling MILP} mắc ba giới hạn chí mạng: (i) tốn $205{,}26$~ms/khe ở $S=16$ và bất khả thi ở $S \ge 64$, (ii) bị \textbf{mù hoàn toàn} khi $d_e=5 > W=4$ (tụt còn $4775{,}7$~Gbit), và (iii) \texttt{Exact DP Oracle} ($V^*(t,c_{t-1},h_t)$) mất $9463{,}59$~ms ngay cả ở mạng siêu nhỏ $S=6$.
+\end{enumerate}
+
+\begin{tcolorbox}[colback=SoftAmber, colframe=AmberMain, arc=3pt, boxrule=0.8pt, title={\textbf{\sffamily Động lực tất yếu dẫn sang Kiến trúc Giải pháp ở Tập 2}}]
+Từ toàn bộ phân tích trên, một giải pháp điều phối hiệu quả bắt buộc phải đồng thời đạt được $4$ tính chất toán học:
+\begin{enumerate}
+  \item \textbf{Tầm nhìn chân trời vô hạn với chi phí $O(1)$ theo $d_e$:} Thay thế cửa sổ hữu hạn $W$ bằng hàm giá trị RL $V(o_t)$ để khấu hao trễ ATP bất kể $d_e = 2$ hay $d_e = 5$.
+  \item \textbf{Thỏa mãn $100\%$ ràng buộc (C1)+(C2) trong kiến trúc:} Không cho phép sinh hành động xung đột cổng hoặc mất tầm nhìn, thông qua \emph{bộ giải mã tự hồi quy có mặt nạ}.
+  \item \textbf{Bất biến quy mô $S=16 \to 128$ và đẳng biến hoán vị:} Sử dụng mạng nơ-ron truyền tin đồ thị cập nhật cả nút và cạnh kèm tổng hợp nội vệ tinh (\textit{Router Pooling}).
+  \item \textbf{Suy luận thời gian thực:} Tốn dưới $20$~ms/khe ngay cả với $128$ vệ tinh ($256$ LCT).
+\end{enumerate}
+Cách thiết kế chi tiết từng khối của giải pháp \texttt{GraphActorCritic} và quy trình huấn luyện được trình bày đầy đủ ở \textbf{Tập 2} (\texttt{part2\_solution\_guide.pdf}) cùng notebook thực thi từng bước \texttt{notebooks/solution\_walkthrough.ipynb}.
+\end{tcolorbox}
+
+\begin{thebibliography}{5}
+\bibitem{edmonds1965} J.~Edmonds, ``Paths, trees, and flowers,'' \textit{Can. J. Math.}, vol.~17, pp.~449--467, 1965.
+\bibitem{gu2026dujo} Z.~Gu et al., ``DuJo: Dual-guided joint matching and routing for dynamic LISLs (\texttt{leo-sat-flow}),'' 2026.
+\bibitem{huangfu2018} Q.~Huangfu and J.~A.~J. Hall, ``Parallelizing the dual revised simplex method (HiGHS),'' \textit{Math. Program. Comput.}, vol.~10, pp.~119--142, 2018.
+\end{thebibliography}
+
+\end{document}

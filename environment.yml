@@ -1,0 +1,8 @@
+name: leo-atp-graph-rl
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - -e .[dev,plots]

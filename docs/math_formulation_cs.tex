@@ -1,0 +1,526 @@
+\documentclass[11pt,a4paper]{article}
+
+% =====================================================================
+% XeLaTeX + Fontconfig (Noto Serif / Noto Sans / Noto Sans Mono)
+% Compile: tectonic -X compile math_formulation_cs.tex --keep-logs
+% =====================================================================
+\usepackage{fontspec}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{Noto Sans Mono}[Scale=0.86]
+
+\usepackage[top=2.2cm,bottom=2.2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{fancyhdr}
+\usepackage[hidelinks,colorlinks=true,linkcolor=NavyMain,citecolor=TealMain,urlcolor=NavyMain]{hyperref}
+
+\graphicspath{{../results/paper_v04/figures_ieee/}{results/paper_v04/figures_ieee/}}
+
+% Colors
+\definecolor{NavyMain}{RGB}{15,44,89}
+\definecolor{TealMain}{RGB}{15,118,110}
+\definecolor{SlateText}{RGB}{51,65,85}
+\definecolor{SoftBg}{RGB}{244,247,252}
+\definecolor{SoftTeal}{RGB}{240,253,250}
+\definecolor{SoftAmber}{RGB}{255,251,235}
+\definecolor{BorderGray}{RGB}{203,213,225}
+
+% Theorems / Propositions
+\theoremstyle{definition}
+\newtheorem{definition}{Định nghĩa}
+\newtheorem{proposition}{Mệnh đề}
+\newtheorem{remark}{Nhận xét}
+
+% Algorithm localization
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+
+% Header & Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateText} Mô hình Toán học \& Học Tăng cường trên Đồ thị}
+\fancyhead[R]{\small\color{SlateText} Dynamic Two-Level Graph Matching}
+\fancyfoot[C]{\small\color{SlateText} Trang \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% Notation shortcuts
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbb{I}}
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\clamp}{clamp}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\LayerNorm}{LayerNorm}
+\DeclareMathOperator{\SiLU}{SiLU}
+\DeclareMathOperator{\MLP}{MLP}
+
+\setlist[itemize]{leftmargin=1.35em, itemsep=2.5pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=3pt, topsep=3pt}
+
+\begin{document}
+
+% =====================================================================
+% HEADER BLOCK
+% =====================================================================
+\begin{center}
+  {\small\sffamily\bfseries\color{TealMain} TÀI LIỆU TOÁN HỌC THUẦN TÚY DÀNH CHO KHOA HỌC MÁY TÍNH}\\[0.25cm]
+  {\LARGE\bfseries\color{NavyMain} Bài toán Ghép cặp Động trên Đồ thị Hai Tầng có Trễ Kích hoạt\\[0.12cm]
+  và Luồng Mạng Nhúng: Công thức Hóa \& Giải pháp Graph PPO}\\[0.35cm]
+  {\normalsize Người trình bày: \textbf{Trần Tuấn Dũng} \quad|\quad GitHub: \href{https://github.com/dungevans}{\texttt{https://github.com/dungevans}} \quad|\quad Phiên bản: \texttt{v0.4.0}}
+\end{center}
+\vspace{0.15cm}
+
+\begin{tcolorbox}[colback=SoftBg, colframe=NavyMain, arc=3pt, boxrule=0.8pt, title={\textbf{\sffamily Tóm tắt bài toán cho người đọc chuyên ngành Khoa học Máy tính}}]
+Cho một đồ thị biến thiên theo thời gian rời rạc $t \in \{0,\dots,T-1\}$ gồm hai mức trừu tượng gắn kết chặt:
+\begin{enumerate}
+  \item \textbf{Mức ghép cặp vi mô ($\mathcal{G}_{\mathrm{match}}$):} Chọn một $1$-matching cực đại $c_t \in \{0,1\}^{|\mathcal{E}|}$ trên đồ thị các đỉnh cổng, nhưng mỗi cạnh $e$ được bật mới \textbf{không sinh dung lượng ngay lập tức} mà phải giữ liên tục ít nhất $d_e \in \Z_{\ge 0}$ bước liên tiếp mới chuyển sang trạng thái hoạt động $a_{e,t} \in \{0,1\}$.
+  \item \textbf{Mức định tuyến vĩ mô ($\mathcal{G}_{\mathrm{flow}}$):} Các cạnh hoạt động $a_{e,t}=1$ gộp lại thành dung lượng cung trên đồ thị co cụm gồm $S$ siêu nút, nơi một bài toán Quy hoạch Tuyến tính (LP) giải tối đa tổng luồng phục vụ giữa các cặp nguồn--đích $(g,v)$.
+\end{enumerate}
+Tài liệu trình bày toàn bộ bài toán tối ưu tổ hợp ngẫu nhiên trực tuyến, các phương pháp giải chuẩn đối chứng (MILP, DP, Đối ngẫu Lagrange, Heuristic), và giải pháp \textbf{Học tăng cường trên Đồ thị tách nhánh có cập nhật trạng thái cạnh} (\texttt{GraphActorCritic} + \texttt{Order-Invariant Set-Aware BC}) hoàn toàn bằng ngôn ngữ toán học, không sử dụng thuật ngữ vật lý viễn thông.
+\end{tcolorbox}
+
+% =====================================================================
+% SECTION 1: PURE MATHEMATICAL PROBLEM FORMULATION
+% =====================================================================
+\section{Phát biểu Bài toán Thuần Toán học}
+
+\subsection{Cấu trúc Đồ thị Hai Tầng và Tham số Đầu vào}
+
+\begin{definition}[Đồ thị ghép cặp mức cổng và phép co cụm siêu nút]
+Hệ thống được mô hình hóa trên chân trời thời gian rời rạc $t \in \{0, 1, \dots, T-1\}$ (độ dài mỗi khe thời gian là $\Delta t > 0$) bằng hai cấu trúc đồ thị liên kết qua một ánh xạ phân hoạch cố định:
+\begin{itemize}
+  \item \textbf{Đồ thị ghép cặp vô hướng mức cổng} $\mathcal{G}_{\mathrm{match}} = (\mathcal{V}, \mathcal{E})$, với $|\mathcal{V}| = N$ là tập đỉnh cổng và $\mathcal{E} \subseteq \binom{\mathcal{V}}{2}$ là tập cạnh ứng viên ($|\mathcal{E}| = M$). Ký hiệu $\delta(u) = \{e \in \mathcal{E} : u \in e\}$ là tập cạnh liên thuộc đỉnh $u \in \mathcal{V}$.
+  \item \textbf{Tập siêu nút (cluster)} $\mathcal{S} = \{0, 1, \dots, S-1\}$ và ánh xạ phân hoạch bất biến thời gian $\sigma: \mathcal{V} \to \mathcal{S}$, chia $\mathcal{V}$ thành các lớp disjoint $\mathcal{V}_s = \sigma^{-1}(s)$. Với mỗi cạnh $e = \{u,v\} \in \mathcal{E}$, ta quy định $\sigma(u) \neq \sigma(v)$ và định nghĩa cặp siêu nút tương ứng là $\mathrm{clus}(e) = \{\sigma(u), \sigma(v)\} \in \binom{\mathcal{S}}{2}$.
+  \item \textbf{Thuộc tính động trên cạnh và đồ thị co cụm $\mathcal{G}_{\mathrm{flow}}(t) = (\mathcal{S}, \mathcal{A}_t)$:} Tại mỗi bước $t$:
+  \begin{itemize}
+    \item $v_{e,t} \in \{0,1\}$: mặt nạ khả dụng nhị phân (cạnh $e$ chỉ được phép chọn khi $v_{e,t}=1$).
+    \item $C_{e,t} \ge 0$: trọng số dung lượng của cạnh $e$ tại bước $t$ nếu nó đang ở trạng thái hoạt động.
+    \item Tập nút nguồn $\mathcal{S}_{\mathrm{src}} \subseteq \mathcal{S}$ với công suất phát tối đa $G_{g,t} \ge 0$ ($\forall g \in \mathcal{S}_{\mathrm{src}}$), và véc-tơ nhu cầu đích $D_{v,t} \ge 0$ ($\forall v \in \mathcal{S}$).
+  \end{itemize}
+\end{itemize}
+\end{definition}
+
+\subsection{Động học Máy Trạng thái Trễ Kích hoạt (Switch-On Warm-Up Automaton)}
+
+Biến quyết định chính tại mỗi bước $t$ là véc-tơ chọn cạnh $c_t = (c_{e,t})_{e \in \mathcal{E}} \in \{0,1\}^M$ (quy ước $c_{e,-1} = 0$). Không giống bài toán ghép cặp tức thời cổ điển, mỗi cạnh $e \in \mathcal{E}$ sở hữu tham số \textbf{trễ kích hoạt} nguyên không âm $d_e \in \Z_{\ge 0}$ (số bước giữ liên tục cần thiết để cạnh phát sinh dung lượng). Trạng thái kích hoạt nhân quả của mỗi cạnh $e$ tiến hóa theo hai biến phụ thuộc lịch sử:
+\begin{enumerate}
+  \item \textbf{Bộ đếm tuổi giữ liên tiếp} $h_{e,t} \in \{0, 1, \dots, d_e\}$ (khởi tạo $h_{e,0} = 0$): đo số bước ngay trước $t$ mà cạnh $e$ được giữ liên tục trong đồ thị hợp lệ. Trạng thái $h_{e,t}$ quy định trực tiếp cạnh có hoạt động tại bước $t$ hay không:
+  \begin{equation}
+    a_{e,t} = c_{e,t} \cdot \ind\!\big[h_{e,t} \ge d_e\big] \in \{0, 1\},
+    \label{eq:ready_def}
+  \end{equation}
+  và phương trình chuyển trạng thái cho bước $t+1$ được cập nhật nhân quả sau khi thi hành $c_t$:
+  \begin{equation}
+    h_{e,t+1} =
+    \begin{cases}
+      \min\!\big(d_e,\; h_{e,t} + 1\big), & \text{nếu } c_{e,t} = 1 \text{ và } v_{e,t} = 1,\\
+      0, & \text{ngược lại.}
+    \end{cases}
+    \label{eq:age_update}
+  \end{equation}
+  \item \textbf{Chỉ báo chuyển mạch (bắt đầu pha làm nóng)} $b_{e,t} \in \{0,1\}$ và \textbf{chỉ số chiếm dụng vô ích} $\rho_{\mathrm{warm}}$:
+  \begin{equation}
+    b_{e,t} = c_{e,t}\,(1 - c_{e,t-1}), \qquad
+    \rho_{\mathrm{warm}} = \frac{\sum_{t=0}^{T-1}\sum_{e\in\mathcal{E}} c_{e,t}\,(1 - a_{e,t})}{\max\!\big(1,\, \sum_{t=0}^{T-1}\sum_{e\in\mathcal{E}} c_{e,t}\big)} \in [0,1].
+    \label{eq:switching_cost}
+  \end{equation}
+\end{enumerate}
+
+\begin{remark}[Ý nghĩa thuật toán của trễ $d_e$]
+Khi $d_e > 0$, cạnh $e$ vừa được chọn tại $t$ vẫn chiếm giữ cả hai đỉnh đầu cuối trong đồ thị $\mathcal{G}_{\mathrm{match}}$ (ngăn không cho ghép cạnh khác vào $u,v$), nhưng đóng góp dung lượng bằng $0$ trong đúng $d_e$ bước liên tiếp $\{t, t+1, \dots, t+d_e-1\}$. Nếu ở bất kỳ bước nào trong khoảng làm nóng này mà $c_e$ bị ngắt về $0$ hoặc $v_e$ rớt về $0$, bộ đếm $h_e$ lập tức bị xóa về $0$ theo phương trình~\eqref{eq:age_update}. Vì thế, mọi thuật toán thiển cận đổi cạnh theo dao động cục bộ từng bước sẽ rơi vào trạng thái dao động liên tục (\textit{thrashing}), đẩy $\rho_{\mathrm{warm}}$ lên cao và làm tổng dung lượng hữu ích suy giảm nghiêm trọng.
+\end{remark}
+
+\subsection{Phát biểu Bài toán Tối ưu Liên hợp (Objective \& Constraints C1--C6)}
+
+Cho trước các trạng thái hoạt động $\{a_{e,t}\}$, các cạnh song song nối cùng một cặp siêu nút $(i,j)$ tạo thành dung lượng cung vô hướng tổng hợp trên đồ thị co cụm $\mathcal{G}_{\mathrm{flow}}(t)$:
+\begin{equation}
+  C_{\mathrm{agg}}(\{i,j\}, t) = \sum_{\substack{e \in \mathcal{E} \\ \mathrm{clus}(e) = \{i,j\}}} C_{e,t}\, a_{e,t} \ge 0.
+  \label{eq:agg_cap}
+\end{equation}
+Với một tập đường đi đơn hoặc phân bổ đa luồng hợp lệ $\mathcal{P}_t(a_t)$ trên $\mathcal{G}_{\mathrm{flow}}(t)$, ký hiệu $\mathcal{K}_t(a_t) = \{(g,v) \in \mathcal{S}_{\mathrm{src}} \times \mathcal{S} : \text{tồn tại đường đi nối } g \to v \text{ qua các cung có } C_{\mathrm{agg}} > 0\}$ và $x_{g,v,t} \ge 0$ là tốc độ luồng phục vụ cho cặp nguồn--đích $(g,v)$. Bài toán tối ưu toàn cục trên chân trời $T$ là:
+\begin{equation}
+  \max_{\{c_t\}_{t=0}^{T-1},\; \{x_t\}_{t=0}^{T-1}} \;\; J = \sum_{t=0}^{T-1} \Delta t \cdot \Phi_t, \qquad \text{với } \Phi_t = \sum_{(g,v) \in \mathcal{K}_t(a_t)} x_{g,v,t}
+  \label{eq:global_obj}
+\end{equation}
+thỏa mãn đồng thời sáu họ ràng buộc tại mọi $t \in \{0,\dots,T-1\}$:
+\begin{align}
+  \text{(C1) } 1\text{-Matching:} &\quad \sum_{e \in \delta(u)} c_{e,t} \le 1, \quad c_{e,t} \in \{0,1\}, \quad \forall u \in \mathcal{V}, \label{eq:c1}\\
+  \text{(C2) Khả dụng cạnh:} &\quad c_{e,t} \le v_{e,t}, \quad \forall e \in \mathcal{E}, \label{eq:c2}\\
+  \text{(C3) Trễ kích hoạt:} &\quad a_{e,t} = c_{e,t}\,\ind[h_{e,t} \ge d_e], \quad h_{e,t+1} = \ind[c_{e,t} v_{e,t}=1]\min(d_e, h_{e,t}+1), \label{eq:c3}\\
+  \text{(C4) Dung lượng cung:} &\quad \sum_{(g,v) \in \mathcal{K}_t(a_t) :\, \alpha \in P_{g,v,t}} x_{g,v,t} \le C_{\mathrm{agg}}(\alpha, t), \quad \forall \alpha \in \tbinom{\mathcal{S}}{2}, \label{eq:c4}\\
+  \text{(C5) Công suất nguồn:} &\quad \sum_{v \in \mathcal{S} : (g,v) \in \mathcal{K}_t(a_t)} x_{g,v,t} \le G_{g,t}, \quad \forall g \in \mathcal{S}_{\mathrm{src}}, \label{eq:c5}\\
+  \text{(C6) Nhu cầu đích:} &\quad \sum_{g \in \mathcal{S}_{\mathrm{src}} : (g,v) \in \mathcal{K}_t(a_t)} x_{g,v,t} \le D_{v,t}, \quad x_{g,v,t} \ge 0, \quad \forall v \in \mathcal{S}. \label{eq:c6}
+\end{align}
+
+\subsection{Bài toán Con Định tuyến Nhúng (Embedded LP) \& Tín hiệu Đối ngẫu (Dual Sensitivity)}
+
+Để tách rạch ròi quyết định tổ hợp $c_t$ khỏi bài toán luồng liên tục $x_t$ trong đánh giá từng bước và tạo tín hiệu học tập, với mỗi cạnh hoạt động $C_{\mathrm{agg}}(\alpha,t) > 0$, trọng số đường đi được xác định nghịch đảo theo dung lượng:
+\begin{equation}
+  w_t(\alpha) = \frac{1}{C_{\mathrm{agg}}(\alpha, t)},
+\end{equation}
+và với mỗi đích $v \in \mathcal{S}$ cùng các nguồn liên thông $g \in \mathcal{S}_{\mathrm{src}}$, gọi $P_{g,v,t}$ là đường đi ngắn nhất theo tổng trọng số $\sum_{\alpha \in P} w_t(\alpha)$ (phá hòa bằng số chặng nhỏ nhất). Khi cố định các đường $P_{g,v,t}$, việc tìm $x_t$ tối đa hóa $\Phi_t$ là một \textbf{Quy hoạch Tuyến tính (LP)} chuẩn:
+\begin{equation}
+  \Phi_t^*(a_t) = \max_{x_t \ge 0} \sum_{(g,v) \in \mathcal{K}_t(a_t)} x_{g,v,t} \qquad \text{s.t. } \eqref{eq:c4}, \eqref{eq:c5}, \eqref{eq:c6}.
+  \label{eq:embedded_lp}
+\end{equation}
+
+Theo định lý đối ngẫu mạnh của LP (khi chuẩn hóa với hàm mục tiêu dạng tối đa và các ràng buộc $\le$, biến đối ngẫu ứng với ràng buộc dung lượng cung $\alpha$ trong dạng chuẩn \texttt{linprog} $\min (-\mathbf{1}^\top x)$ thỏa $\mu_{\alpha,t} \le 0$), đại lượng $-\mu_{\alpha,t} \ge 0$ chính là \textbf{giá bóng (shadow price)} đo lường mức tăng tối đa của tổng luồng $\Phi_t^*$ nếu dung lượng cung $\alpha$ được nới thêm $1$ đơn vị. Từ nghiệm đối ngẫu của LP~\eqref{eq:embedded_lp}, ta xây dựng hai đại lượng nhạy cảm trên đồ thị:
+\begin{enumerate}
+  \item \textbf{Giá tắc nghẽn trực tiếp (\texttt{dual\_price}) cho cạnh đang hoạt động} ($a_{e,t} = 1$, nối hai siêu nút $i=\sigma(u), j=\sigma(v)$):
+  \begin{equation}
+    \lambda_{e,t} = \clip\!\Big(\max(-\mu_{ij,t},\; -\mu_{ji,t},\; 0),\; 0,\; 1\Big) \in [0, 1].
+    \label{eq:dual_price}
+  \end{equation}
+  \item \textbf{Tiềm năng đối ngẫu ứng viên (\texttt{dual\_potential}) cho cạnh chưa hoạt động} ($a_{e,t} = 0$): xác định lợi ích biên ước lượng nếu cạnh $e$ được kích hoạt kết nối $(i,j)$ dựa trên đường đi ngắn nhất hiện hành $P_{\mathrm{SP}}(i,j)$ trên $\mathcal{G}_{\mathrm{flow}}(t)$ và phần dung lượng nguồn/đích chưa được phục vụ ($G^{\mathrm{res}}_c, D^{\mathrm{unmet}}_c$ trên từng thành phần liên thông $c$ của $\mathcal{G}_{\mathrm{flow}}(t)$):
+  \begin{equation}
+    \psi_{e,t} =
+    \begin{cases}
+      \min\!\left(1.0,\; \sum_{\alpha \in P_{\mathrm{SP}}(i,j)} \lambda_{\alpha, t}\right), & \text{nếu } i,j \text{ cùng thành phần liên thông},\\
+      1.0, & \text{nếu khác thành phần, } G^{\mathrm{res}} > 0 \text{ và } D^{\mathrm{unmet}} > 0,\\
+      0.0, & \text{ngược lại.}
+    \end{cases}
+    \label{eq:candidate_potential}
+  \end{equation}
+\end{enumerate}
+
+\subsection{Cấu trúc Thông tin Trực tuyến \& Độ phức tạp Tính toán}
+
+Trong chế độ vận hành trực tuyến nhân quả (\textit{online causal scheduling}):
+\begin{itemize}
+  \item \textbf{Thông tin xác định trước cục bộ (Geometry Lookahead):} Tại bước $t$, bộ điều phối biết trạng thái khả dụng $v_{e, t+\tau}$ trong một cửa sổ hữu hạn $\tau \in \{0,\dots, H_{\mathrm{vis}}-1\}$ ($H_{\mathrm{vis}}=12$), cùng lịch sử $c_{t-1}, h_t$ và tín hiệu đối ngẫu từ bước ngay trước $\lambda_{t-1}, \psi_{t-1}$ (bảo đảm \textbf{0\% rò rỉ tương lai}).
+  \item \textbf{Thông tin ngẫu nhiên nhân quả:} Các giá trị công suất nguồn $G_{g, t+\tau}$ và nhu cầu $D_{v, t+\tau}$ chỉ được quan sát tới thời điểm hiện tại $t$ ($\tau = 0$).
+  \item \textbf{Độ khó tính toán:} Tập hợp tất cả 1-matching khả dụng tại bước $t$ là $\mathcal{M}_t = \{c \in \{0,1\}^M : \eqref{eq:c1}, \eqref{eq:c2}\}$ có lực lượng tăng theo hàm mũ của $N$ ($\sim \Omega((N/2)!)$ trên đồ thị dày). Hơn nữa, phương trình~\eqref{eq:age_update} ghép nối các biến nhị phân qua $d_e + 1$ bước liên tiếp cùng với bài toán đa luồng nhúng, khiến phiên bản ngoại tuyến đã thuộc lớp \textbf{NP-hard} và không thể giải bằng Quy hoạch Động trên toàn không gian khi $S \ge 10$.
+\end{itemize}
+
+% =====================================================================
+% SECTION 2: MATHEMATICAL BENCHMARKS
+% =====================================================================
+\section{Các Phương pháp Giải Chuẩn Đối chứng (Mathematical Benchmarks)}
+
+Để đánh giá công bằng khoảng cách tới nghiệm tối ưu toàn cục và hiệu năng theo thời gian thực, mọi thuật toán đối chứng đều được đánh giá trên cùng một máy trạng thái~\eqref{eq:ready_def}--\eqref{eq:age_update} và cùng bộ giải LP~\eqref{eq:embedded_lp}:
+
+\begin{enumerate}
+  \item \textbf{Rolling-Horizon MILP ($W$ bước, nhân quả và cận trên):} Trên cửa sổ trượt $\tau \in \{0,\dots,W-1\}$ từ $t_0$ (với $W=4$, tải được giữ nguyên $G_{g,t_0+\tau} \leftarrow G_{g,t_0}$, $D_{v,t_0+\tau} \leftarrow D_{v,t_0}$ ở chế độ nhân quả \texttt{hold}, hoặc dùng tải tương lai thật ở cận trên \texttt{clairvoyant}), giải đồng thời $c_{e,\tau} \in \{0,1\}$, $a_{e,\tau} \in [0,1]$, và biến đa luồng tổng hợp nguồn $f_{g,(i,j),\tau} \ge 0$:
+  \begin{equation}
+    a_{e,\tau} = 0 \;\; (\tau < d_e - h_{e,t_0}), \qquad a_{e,\tau} \le c_{e,\ell} \quad \forall \ell \in [\max(0, \tau - d_e),\, \tau].
+    \label{eq:milp_atp}
+  \end{equation}
+  Nhờ hàm mục tiêu không giảm theo $a_{e,\tau}$, biến $a_{e,\tau}$ không cần ép nguyên. \textit{Điểm yếu:} thời gian giải tăng siêu đa thức theo $S$ ($\sim 212\text{ ms}$ tại $S=16$, bùng nổ vượt ngân sách ở $S \ge 64$), và khi $d_e \ge W$ (ví dụ $d_e=5, W=4$), toàn bộ cửa sổ MILP không thấy được bất kỳ cạnh mở mới nào hoàn thành pha làm nóng!
+
+  \item \textbf{Exact Backward DP Oracle:} Trên cấu hình nhỏ có thể vét cạn ($S=6, T=5, M \le 12$), định nghĩa hàm giá trị Bellman ngược trên toàn bộ trạng thái rời rạc $(t, c_{t-1}, h_t)$:
+  \begin{equation}
+    V^*(t, c_{t-1}, h_t) = \max_{c_t \in \mathcal{M}_t} \Big[ \Delta t \cdot \Phi_t^*(a_t) + V^*(t+1, c_t, h_{t+1}) \Big], \qquad V^*(T, \cdot, \cdot) = 0,
+    \label{eq:exact_dp}
+  \end{equation}
+  cung cấp nghiệm tối ưu toàn cục tuyệt đối ($100\%$) để đo lường chính xác \textit{optimality gap}.
+
+  \item \textbf{Phân rã Đối ngẫu Lagrangian mỗi bước (\texttt{DuJo}):} Với ma trận biến đối ngẫu có hướng $\Lambda = (\Lambda_{ij}) \ge 0$ cập nhật qua 50 vòng lặp dưới-gradient Polyak trên mỗi bước $t$:
+  \begin{equation}
+    g(\Lambda) = \sum_{f} \big(1 - \mathrm{cost}_f(\Lambda)\big) r_f + \sum_{e \in M(\Lambda)} (\Lambda_{\mathrm{clus}(e)}^\top \mathbf{1})\, C_{e,t}, \qquad
+    \Lambda \leftarrow \big[\Lambda + \eta_k (q_x - r_c)\big]_+.
+    \label{eq:dujo}
+  \end{equation}
+  Do tối ưu độc lập từng khe $t$ với giả định $d_e=0$, \texttt{DuJo} đạt điểm tuyệt đối khi $d_e=0$ nhưng chịu $\rho_{\mathrm{warm}} = 63.7\%$ khi có trễ kích hoạt $d_e=2$.
+
+  \item \textbf{Lookahead Persistence Heuristic (\texttt{v0.4.0}):} Tính độ dài khoảng khả dụng liên tục $L_{e,t}^{\mathrm{vis}} = \min\{\tau \ge 0 : v_{e,t+\tau}=0\}$ và thời gian trễ còn lại $d_e^{\mathrm{rem}}(c_{e,t-1}) = \max(0, d_e - h_{e,t} c_{e,t-1})$. Chỉ giữ lại các cạnh đang nối mà vẫn còn đủ thời gian vượt qua làm nóng và còn hữu ích ($u_{e,t} = (h_{e,t} < d_e) \lor (\mathrm{load}_{e,t-1}>10^{-3}) \lor (\lambda_{e,t-1}>10^{-3})$), sau đó ghép tham lam các đỉnh tự do theo điểm số:
+  \begin{equation}
+    \mathrm{keep}(e) = c_{e,t-1}\cdot \ind\!\big[L_{e,t}^{\mathrm{vis}} > d_e^{\mathrm{rem}} \wedge u_{e,t}\big], \qquad
+    \mathrm{score}(e) = \frac{C_{e,t}\,(1 + \mathrm{signal}_e)\,(L_{e,t}^{\mathrm{vis}} / H_{\mathrm{vis}})}{1 + d_e^{\mathrm{rem}}},
+    \label{eq:lookahead_pers}
+  \end{equation}
+  trong đó $\mathrm{signal}_e = \lambda_{e,t-1}$ nếu cạnh đã hoạt động ở bước $t-1$, ngược lại bằng $\psi_{e,t-1}$.
+\end{enumerate}
+
+% =====================================================================
+% SECTION 3: PURE MATH RL SOLUTION
+% =====================================================================
+\section{Giải pháp Học Tăng cường trên Đồ thị (\texttt{GraphActorCritic} \& \texttt{Set-Aware PPO})}
+
+\subsection{Mô hình hóa Markov Decision Process (MDP) Bất biến Quy mô}
+
+Chúng tôi biểu diễn bài toán điều phối trực tuyến thành một MDP cắt cụt hữu hạn chân trời $(\mathcal{O}, \mathcal{A}, \mathcal{P}, r, \gamma)$ ($\gamma = 0.99$, không dùng thưởng trung gian nhân tạo trong đánh giá chuẩn):
+\begin{equation}
+  r_t = \frac{\Phi_t^*(a_t)}{R_{\mathrm{ref}}}, \qquad R_{\mathrm{ref}} > 0 \text{ (hằng số chuẩn hóa theo băng thông nguồn)}.
+  \label{eq:reward}
+\end{equation}
+Quan sát $o_t$ được đóng gói hoàn toàn bất biến theo quy mô $S$ (mọi đại lượng lưu lượng đều chia cho hằng số $R_{\mathrm{scale}} > 0$, tuyệt đối không đưa $S$ hay bậc chuẩn hóa theo $S$ vào đặc trưng) dưới dạng bộ ba $(X_t, E_t, g_t)$ cùng ánh xạ cụm $\sigma$:
+\begin{table}[H]
+\centering\small
+\caption{Cấu trúc Tensor Quan sát Bất biến Quy mô (\texttt{OBS\_VERSION = 3}).}
+\label{tab:obs_math}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Tensor} & \textbf{Kích thước} & \textbf{Thành phần toán học chuẩn hóa} \\
+\midrule
+Đỉnh cổng $X_t$ & $\R^{N \times 5}$ & $\big[G_{\sigma(u),t}/R_{\mathrm{scale}},\; D_{\sigma(u),t}/R_{\mathrm{scale}},\; u_{\mathrm{port\_id}}(u),\; \deg_{\mathrm{vis}}(u,t)/\max_i \deg_i,\; \ind[\sigma(u)\in\mathcal{S}_{\mathrm{src}}]\big]$ \\
+\addlinespace
+Cạnh $E_t$ & $\R^{M \times 11}$ & $\big[v_{e,t},\; C_{e,t}/R_{\mathrm{scale}},\; \frac{\min(h_{e,t}, d_e)}{\max(1,d_e)},\; c_{e,t-1},\; \tfrac{d_e}{5},\; \lambda_{e,t-1},\; a_{e,t-1},\; \bar{v}_{e,t:t+H_{\mathrm{vis}}},\; \ind_{\mathrm{ready\_kept}},\; \psi_{e,t-1},\; \tfrac{\mathrm{load}_{e,t-1}}{C_{e,t-1}}\big]$ \\
+\addlinespace
+Toàn cục $g_t$ & $\R^{5}$ & $\big[\sum_g G_{g,t}/(\hat{S}R_{\mathrm{scale}}),\; \sum_v D_{v,t}/(\hat{S}R_{\mathrm{scale}}),\; \text{tỷ số cầu/cung},\; \text{tỷ lệ sẵn sàng } \bar{a}_{t-1},\; t/T\big]$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Kiến trúc Mạng Nơ-ron Đồ thị Cập nhật Cạnh Tách nhánh ($L=3$)}
+
+Một thách thức quan trọng trên $\mathcal{G}_{\mathrm{match}}$ là các đỉnh cổng thuộc cùng một siêu nút $s \in \mathcal{S}$ không có cạnh trực tiếp nối với nhau trong $\mathcal{E}$, và ở mạng lớn ($S=128$) cạnh tranh đa chặng đòi hỏi biểu diễn cạnh phải được làm mới trực tiếp qua các tầng truyền tin. Ta xây dựng bộ mã hóa tách hoàn toàn tham số giữa Actor ($\theta_\pi$) và Critic ($\theta_V$, với $\theta_\pi \cap \theta_V = \emptyset$).
+
+Sau lớp chiếu tuyến tính kèm hàm kích hoạt $\SiLU$: $X^{(0)} = \SiLU(W_x X_t) \in \R^{N\times H}$, $E^{(0)} = \SiLU(W_e E_t) \in \R^{M\times H}$ ($H=64$), mỗi tầng $l \in \{0, \dots, L-1\}$ ($L=3$ cho Actor, $L_V=1$ cho Critic) thực hiện đồng thời 5 phép biến đổi:
+\begin{enumerate}
+  \item \textbf{Pre-LayerNorm} trên biểu diễn đỉnh và cạnh:
+  \begin{equation}
+    h^{(l)} = \LayerNorm\!\big(X^{(l)}\big) \in \R^{N \times H}, \qquad
+    \tilde{E}^{(l)} = \LayerNorm\!\big(E^{(l)}\big) \in \R^{M \times H}.
+    \label{eq:gnn_norm}
+  \end{equation}
+  \item \textbf{Truyền tin cạnh có mặt nạ khả dụng và gộp trung bình bất biến bậc:}
+  \begin{equation}
+    m_e^{(l)} = \MLP_{\mathrm{msg}}^{(l)}\!\Big(\big[h_u^{(l)} + h_v^{(l)},\; |h_u^{(l)} - h_v^{(l)}|,\; \tilde{E}_e^{(l)}\big]\Big) \cdot v_{e,t}, \qquad
+    m_i^{\mathrm{nbr}} = \frac{\sum_{e \in \delta(i)} m_e^{(l)}}{\max\!\big(1,\; \sum_{e \in \delta(i)} v_{e,t}\big)}.
+    \label{eq:gnn_msg}
+  \end{equation}
+  \item \textbf{Tổng hợp nội cụm (\textit{Cluster/Router Pooling}):} Trao đổi thông tin trực tiếp giữa các đỉnh cổng thuộc cùng siêu nút $\sigma(i)$ vốn bị đứt trên đồ thị ghép cặp:
+  \begin{equation}
+    m_i^{\mathrm{cls}} = \frac{1}{|\mathcal{V}_{\sigma(i)}|} \sum_{j \in \mathcal{V}_{\sigma(i)}} h_j^{(l)}.
+    \label{eq:gnn_pool}
+  \end{equation}
+  \item \textbf{Cập nhật dư trên đỉnh có LayerScale} (khởi tạo $\gamma_{X}^{(0)} = 0.2$):
+  \begin{equation}
+    X_i^{(l+1)} = X_i^{(l)} + \gamma_X^{(l)} \odot \MLP_{\mathrm{upd},X}^{(l)}\!\Big(\big[h_i^{(l)},\; m_i^{\mathrm{nbr}},\; m_i^{\mathrm{cls}}\big]\Big).
+    \label{eq:gnn_node_upd}
+  \end{equation}
+  \item \textbf{Cập nhật trạng thái cạnh (\textit{Masked Edge-State Update}, \texttt{v0.4.0}):} Sau khi đỉnh đã hấp thụ ngữ cảnh lân cận, cập nhật trực tiếp biểu diễn cạnh từ cặp đầu mút mới $\hat{h}^{(l+1)} = \LayerNorm(X^{(l+1)})$ và nhân $v_{e,t}$ để cô lập các cạnh bất khả dụng ($\gamma_E^{(0)} = 0.2$):
+  \begin{equation}
+    E_e^{(l+1)} = E_e^{(l)} + \gamma_E^{(l)} \cdot v_{e,t} \odot \MLP_{\mathrm{upd},E}^{(l)}\!\Big(\big[\hat{h}_u^{(l+1)} + \hat{h}_v^{(l+1)},\; |\hat{h}_u^{(l+1)} - \hat{h}_v^{(l+1)}|,\; \tilde{E}_e^{(l)}\big]\Big).
+    \label{eq:gnn_edge_upd}
+  \end{equation}
+\end{enumerate}
+
+Đầu ước lượng giá trị trạng thái Critic dùng véc-tơ ngữ cảnh toàn đồ thị bất biến quy mô:
+\begin{equation}
+  \mathrm{ctx}_V = \left[\frac{1}{N}\sum_{i=1}^N X_i^{(L_V)},\; \frac{1}{M}\sum_{e=1}^M E_e^{(L_V)},\; g_t\right] \in \R^{2H+5}, \qquad
+  V_{\theta_V}(o_t) = \MLP_V(\mathrm{ctx}_V) \in \R.
+  \label{eq:critic_head}
+\end{equation}
+
+\subsection{Bộ Giải mã Tự hồi quy có Mặt nạ Ràng buộc (Autoregressive Masked Matching)}
+
+Từ đầu ra cuối $X^{(L)}, E^{(L)}$ của Actor và ngữ cảnh $\mathrm{ctx}_\pi = [\bar{X}^{(L)}, \bar{E}^{(L)}, g_t]$, mạng tính đặc trưng ẩn cạnh và tách thành bộ ba $(b_e, q_e, k_e)$:
+\begin{align}
+  e_h &= \MLP_{\mathrm{head}}\!\Big(\big[X_u^{(L)} + X_v^{(L)},\; |X_u^{(L)} - X_v^{(L)}|,\; E_e^{(L)},\; \mathrm{ctx}_\pi\big]\Big) \in \R^H, \\
+  b_e &= w_b^\top e_h \in \R, \qquad q_e = W_Q e_h \in \R^H, \qquad k_e = W_K e_h \in \R^H.
+  \label{eq:edge_proj}
+\end{align}
+
+Hành động $c_t \in \mathcal{M}_t$ được phân rã thành một chuỗi chọn từng cạnh rời rạc $(p_0, p_1, \dots, p_{K-1}, p_K=\mathrm{STOP})$ với $K \le \lfloor N/2 \rfloor$. Tại bước giải mã $k \in \{0,\dots,K\}$:
+\begin{itemize}
+  \item Gọi $U^{(k)} \subseteq \mathcal{V}$ là tập đỉnh cổng đã được ghép bởi $\{p_0,\dots,p_{k-1}\}$ ($U^{(0)}=\emptyset$). Tập cạnh hợp lệ còn lại là:
+  \begin{equation}
+    M^{(k)} = \big\{ e = \{u,v\} \in \mathcal{E} : v_{e,t} = 1 \;\wedge\; u \notin U^{(k)} \;\wedge\; v \notin U^{(k)} \big\}.
+    \label{eq:avail_mask}
+  \end{equation}
+  \item \textbf{Véc-tơ tóm tắt trạng thái ghép cặp chuẩn hóa theo quy mô:}
+  \begin{equation}
+    S_k = \frac{1}{\max(1, \lfloor N/2 \rfloor)} \sum_{j=0}^{k-1} k_{p_j} \in \R^H \qquad (S_0 = \mathbf{0}).
+    \label{eq:summary_vec}
+  \end{equation}
+  \item \textbf{Phân phối xác suất bước $k$ trên không gian $\mathcal{E} \cup \{\mathrm{STOP}\}$:} Với công tắc tự hồi quy $\ind_{\mathrm{AR}} \in \{0,1\}$ (mặc định $1$; đặt $0$ cho biến thể một lần \texttt{--no-ar}) và hằng số chặn $\_NEG = -10^9$:
+  \begin{align}
+    z_e^{(k)} &=
+    \begin{cases}
+      b_e + \ind_{\mathrm{AR}} \cdot \dfrac{q_e^\top S_k}{\sqrt{H}}, & e \in M^{(k)},\\
+      \_NEG, & e \notin M^{(k)},
+    \end{cases}
+    \label{eq:edge_logit}\\
+    z_{\mathrm{STOP}}^{(k)} &=
+    \begin{cases}
+      \_NEG, & \text{nếu } M^{(k)} \neq \emptyset \text{ (ép cực đại)},\\
+      \MLP_{\mathrm{stop}}\!\big([\mathrm{ctx}_\pi,\; \ind_{\mathrm{AR}} S_k,\; \tfrac{k}{\max(1,\lfloor N/2\rfloor)}]\big), & \text{ngược lại},
+    \end{cases}
+    \label{eq:stop_logit}\\
+    \pi_{\theta_\pi}(c_t \mid o_t) &= \prod_{k=0}^{K} \softmax\!\big(z^{(k)}\big)_{p_k}, \quad p_k \sim \mathrm{Categorical}\!\big(\softmax(z^{(k)})\big).
+    \label{eq:seq_prob}
+  \end{align}
+\end{itemize}
+
+\begin{proposition}[Tính khả thi tuyệt đối và cực đại]
+Mọi hành động $c_t$ sinh ra từ phân phối~\eqref{eq:seq_prob} đều thỏa mãn đồng thời ràng buộc~\eqref{eq:c1} ($1$-matching) và~\eqref{eq:c2} (tính khả dụng) với xác suất $1$, đồng thời là một ghép cặp cực đại trên đồ thị khả dụng với tỷ lệ vi phạm cực đại bằng $0$.
+\end{proposition}
+\begin{proof}
+Bởi $p_k \in M^{(k)}$ (mọi $e \notin M^{(k)}$ có logit $-10^9$ cho xác suất $\approx e^{-10^9}=0$), tại bước $k$ không có cạnh nào chia sẻ đỉnh với $U^{(k)}$ hoặc có $v_{e,t}=0$ được chọn, nên mỗi đỉnh $u \in \mathcal{V}$ xuất hiện tối đa $1$ lần trong $\{p_0,\dots,p_{K-1}\}$ (thỏa C1 và C2). Việc chặn $z_{\mathrm{STOP}}^{(k)} = -10^9$ khi $M^{(k)} \neq \emptyset$ buộc thuật toán chỉ dừng khi $M^{(K)} = \emptyset$, tức không thể thêm bất kỳ cạnh khả dụng nào vào matching hiện tại.
+\end{proof}
+
+\begin{proposition}[Độ phức tạp thời gian tuyến tính $O(S)$]
+Trên họ đồ thị có bậc đỉnh bị chặn ($\deg(u) \le \Delta_{\max} = O(1)$, kéo theo $N = O(S)$ và $M = O(S)$), độ phức tạp suy luận một bước $t$ của \texttt{GraphActorCritic} là $O\!\big(L\, M\, H^2 + K\, M\, H\big) = O(S\, H^2 + S^2\, H)$ ở trường hợp tổng quát khi có tự hồi quy, và giảm xuống còn $O(L\, M\, H^2) = O(S)$ khi dùng biến thể một lần \texttt{--no-ar} (do $b_e$ chỉ tính $1$ lần). Trong thực nghiệm $S=16..128$, suy luận toàn bộ với tự hồi quy chỉ tăng tuyến tính nhẹ từ $3.18\text{ ms}$ lên $17.16\text{ ms}$ nhờ vector hóa tensor trên GPU/CPU.
+\end{proposition}
+
+\subsection{Thuật toán Huấn luyện: Truncation-Aware GAE, Length-Normalized PPO \& Set-Aware BC}
+
+\subsubsection{Ước lượng Lợi thế GAE Tôn trọng Cắt cụt Chân trời}
+Khi tập kết thúc do chạm giới hạn độ dài $t=T$ (\texttt{truncated=True}, không phải trạng thái kết thúc hấp thụ), giá trị tương lai vẫn tồn tại nên ta không được gán $V(o_T) = 0$. Với $\gamma=0.99$, $\lambda_{\mathrm{GAE}}=0.95$:
+\begin{equation}
+  \delta_t = r_t + \gamma\, V_{\theta_V}(o_{t+1}) - V_{\theta_V}(o_t), \qquad
+  \hat{A}_t = \delta_t + \gamma\lambda_{\mathrm{GAE}}\,(1 - d_t^{\mathrm{cut}})\,\hat{A}_{t+1}, \qquad
+  R_t^{\mathrm{ret}} = \hat{A}_t + V_{\theta_V}^{\mathrm{old}}(o_t),
+  \label{eq:gae}
+\end{equation}
+trong đó $d_t^{\mathrm{cut}} = 1$ tại khe cuối $t=T-1$ để ngắt đệ quy nhưng vẫn bảo toàn $V_{\theta_V}(o_T)$ trong $\delta_{T-1}$.
+
+\subsubsection{Chuẩn hóa Tỷ số PPO theo Độ dài Chuỗi Quyết định}
+Vì $\log \pi_{\theta_\pi}(c_t|o_t)$ là tổng của $L_t = \max(1, |\mathbf{p}_t| - 1)$ số hạng bước nhặt cạnh (tăng tuyến tính theo $S$), tỷ lệ xác suất chưa chuẩn hóa $\prod_{k=0}^{L_t-1} \frac{\pi_\theta(p_k)}{\pi_{\theta_{\mathrm{old}}}(p_k)}$ có phương sai log tỷ lệ $\Omega(L_t)$ gây cắt ngưỡng sớm đồng loạt khi $S$ lớn. Do đó ta chuẩn hóa trung bình nhân trên mỗi bước chọn:
+\begin{align}
+  \Delta \ell_t &= \frac{\log \pi_{\theta_\pi}(c_t \mid o_t) - \log \pi_{\theta_{\pi,\mathrm{old}}}(c_t \mid o_t)}{L_t}, \\
+  \rho_t &= \exp\!\big(\clamp(\Delta\ell_t, -10, 10)\big), \qquad
+  \bar{H}_t = \frac{H(\pi_{\theta_\pi}(\cdot \mid o_t))}{L_t}.
+  \label{eq:ppo_ratio}
+\end{align}
+Hàm mất mát tổng hợp tách biệt gradient giữa Actor và Critic, kèm kiểm soát phân kỳ KL sớm ($\widehat{D}_{\mathrm{KL}} = \E[(\rho_t - 1) - \Delta\ell_t] > \mathrm{target\_kl}$) và cắt chuẩn gradient độc lập ($\|\nabla_{\theta_\pi}\|_2 \le 0.5$, $\|\nabla_{\theta_V}\|_2 \le 0.5$):
+\begin{align}
+  \mathcal{L}_{\mathrm{CLIP}}(\theta_\pi) &= -\E\!\Big[\min\!\big(\rho_t\hat{A}_t,\, \clip(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\big)\Big] - c_{\mathrm{ent}}\E[\bar{H}_t], \\
+  \mathcal{L}_V(\theta_V) &= \frac{1}{2}\E\!\Big[\max\!\big((V - R_t^{\mathrm{ret}})^2,\, (V_{\mathrm{clip}} - R_t^{\mathrm{ret}})^2\big)\Big].
+  \label{eq:ppo_loss}
+\end{align}
+Ngoài ra, khởi tạo trực giao quy mô nhỏ ($\mathrm{gain}=0.01$ cho $w_b, \MLP_{\mathrm{stop}}$; $0.1$ cho $W_Q, W_K$ và các lớp chiếu cuối \texttt{\_GraphLayer}) giúp phân kỳ KL ngay ở bước cập nhật đầu tiên đạt $\mathrm{KL}_0 = 2.52 \times 10^{-7}$ (thay vì $\sim 0.45$ ở khởi tạo mặc định), tránh tình trạng đóng băng học sớm.
+
+\subsubsection{Order-Invariant Set-Aware Causal Behavioral Cloning (\texttt{v0.4.0})}
+Khi khởi động ấm (\textit{warm-start}) từ một bộ giải nhân quả thầy (\textit{teacher}, ví dụ \texttt{rolling\_milp}), đầu ra của thầy là một \textbf{tập hợp không có thứ tự} $\mathcal{M}_t^* = \{e \in \mathcal{E} : c_{e,t}^* = 1\}$. Nếu ép bộ giải mã tự hồi quy cực đại hóa $\sum_{k=0}^{|\mathcal{M}_t^*|-1} \log \pi_{\theta_\pi}(e_{\pi_0(k)} \mid o_t, S_k)$ theo một hoán vị cố định $\pi_0$, mạng sẽ bị \textit{overfit} vào thứ tự chỉ số cạnh tùy ý, làm mất tính bất biến hoán vị của đồ thị.
+
+Để khắc phục triệt để, tại mỗi epoch huấn luyện BC ta lấy mẫu một hoán vị ngẫu nhiên đồng đều $\pi \sim \mathrm{Uniform}(\mathrm{Perm}(\mathcal{M}_t^*))$ để tạo dãy ngữ cảnh tiền tố $S_k(\pi_{<k})$, đồng thời tối thiểu hóa hàm mất mát log-xác suất hợp trên \textbf{toàn bộ tập các cạnh thầy chưa được chọn còn lại} $\mathcal{M}_{\ge k}^* = \{\pi_k, \pi_{k+1}, \dots, \pi_{|\mathcal{M}_t^*|-1}\}$:
+\begin{equation}
+  \mathcal{L}_{\mathrm{Set\text{-}BC}}(\theta_\pi) = -\E_{(o_t, \mathcal{M}_t^*),\, \pi \sim \mathrm{Perm}(\mathcal{M}_t^*)}\!\left[ \frac{1}{|\mathcal{M}_t^*|} \sum_{k=0}^{|\mathcal{M}_t^*|-1} \log \sum_{e \in \mathcal{M}_{\ge k}^*} \pi_{\theta_\pi}\!\big(e \mid o_t, S_k(\pi_{<k})\big) \right].
+  \label{eq:set_bc}
+\end{equation}
+Biểu thức $\log \sum_{e \in \mathcal{M}_{\ge k}^*} \pi_{\theta_\pi}(e \mid \cdot)$ chính là xác suất tại bước $k$ mô hình nhặt được \emph{một cạnh bất kỳ} thuộc nghiệm tối ưu còn lại của thầy (tính bằng toán tử \texttt{logsumexp} trong thời gian $O(S)$), bảo toàn tuyệt đối tính bất biến hoán vị và nâng kết quả trên đồ thị thưa bất đồng nhất từ $2542.6$ lên $2668.1\text{ Gbit}$ (vượt toàn bộ heuristic).
+
+\begin{algorithm}[H]
+\caption{Quy trình huấn luyện \texttt{Set-Aware Graph PPO}}
+\label{alg:set_graph_ppo}
+\begin{algorithmic}[1]
+\Require Môi trường đồ thị động $\mathcal{E}_{\mathrm{env}}$; số vòng PPO $U$; tùy chọn $E_{\mathrm{BC}}$ và teacher nhân quả $\mathcal{T}$
+\Ensure Bộ tham số tách nhánh $(\theta_\pi^*, \theta_V^*)$
+\State Khởi tạo Actor $\theta_\pi$ và Critic $\theta_V$ tách rời ($\theta_\pi \cap \theta_V = \emptyset$) với khởi tạo trực giao nhỏ
+\If{$E_{\mathrm{BC}} > 0$}
+  \State Thu thập quỹ đạo $(o_t, \mathcal{M}_t^*, R_t^{\mathrm{ret}})$ bằng teacher $\mathcal{T}$ chỉ trên tập huấn luyện
+  \State Với mỗi epoch $1,\dots,E_{\mathrm{BC}}$: hoán vị ngẫu nhiên $\pi \sim \mathrm{Perm}(\mathcal{M}_t^*)$ và tối ưu $\theta_\pi$ bằng $\mathcal{L}_{\mathrm{Set\text{-}BC}}$~\eqref{eq:set_bc}; tối ưu $\theta_V$ bằng MSE $\frac{1}{2}(V_{\theta_V}(o_t)-R_t^{\mathrm{ret}})^2$
+\EndIf
+\For{$u = 0, \dots, U-1$}
+  \State Thu thập tập quỹ đạo rollout theo~\eqref{eq:avail_mask}--\eqref{eq:seq_prob}; tại bước cắt cụt $t=T$, bootstrap $V_{\theta_V}(o_T)$
+  \State Tính $\hat{A}_t$ chuẩn hóa theo minibatch qua~\eqref{eq:gae}
+  \For{$\text{epoch} = 1, \dots, E_{\mathrm{PPO}}$}
+    \State Gộp đồ thị theo từng minibatch; tính chuẩn hóa $\Delta\ell_t, \rho_t, \bar{H}_t$ theo~\eqref{eq:ppo_ratio}
+    \State Tối ưu~\eqref{eq:ppo_loss} và cắt gradient độc lập $\|\nabla_{\theta_\pi}\|_2 \le 0.5$, $\|\nabla_{\theta_V}\|_2 \le 0.5$; dừng sớm nếu $\widehat{D}_{\mathrm{KL}} > \mathrm{target\_kl}$
+  \EndFor
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% =====================================================================
+% SECTION 4: QUANTITATIVE SUMMARY & IEEE FIGURES
+% =====================================================================
+\section{Tổng hợp Kết quả Định lượng (\texttt{v0.4.0}, 5 Seeds)}
+
+Toàn bộ kết quả trên kịch bản đồ thị hai tầng $S=16..128$ siêu nút, $T=60$ khe ($\Delta t = 10\text{ s}$), trễ kích hoạt $d_e=2$ ($\tau_{\mathrm{warm}}=20\text{ s}$) và đối chứng nghiệm tối ưu toàn cục ở $S=6, T=5$ được tổng hợp ở Bảng~\ref{tab:cs_summary} và Hình~\ref{fig:pareto_delay}--\ref{fig:oracle_gap}.
+
+\begin{table}[H]
+\centering\small
+\caption{Tổng hợp hiệu năng thuần định lượng ($S=16$, $d_e=2$, $5$ seeds, $10$ đồ thị kiểm thử).}
+\label{tab:cs_summary}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Thuật toán} & \textbf{Tổng luồng (Gbit)} & \textbf{$\rho_{\mathrm{warm}}$ (\%)} & \textbf{Jain Index} & \textbf{Thời gian quyết định (ms)} & \textbf{\% Exact DP ($S=6$)} \\
+\midrule
+Exact MWM & $3572.8 \pm 830.3$ & $52.0\%$ & $0.674$ & $0.90$ & -- \\
+Greedy & $4460.2 \pm 935.7$ & $37.2\%$ & $0.618$ & $0.04$ & $42.7\%$ \\
+DuJo (Dual Decomp.) & $6553.6 \pm 1210.8$ & $63.7\%$ & $0.757$ & $140.49$ & $85.6\%$ \\
+Persistence & $7572.1 \pm 1151.9$ & $15.8\%$ & $0.666$ & $0.04$ & $50.6\%$ \\
+Myopic MILP ($W=1$) & $7756.1 \pm 951.4$ & $51.3\%$ & $0.837$ & -- & $88.4\%$ \\
+Dual Greedy & $8352.8 \pm 1021.4$ & $18.9\%$ & $0.712$ & $0.06$ & $53.8\%$ \\
+Lookahead Persistence & $8911.8 \pm 661.0$ & $10.7\%$ & $0.726$ & $0.06$ & $55.8\%$ \\
+MLP PPO ($L=0$) & $9633.5 \pm 685.3$ & $10.7\%$ & $0.790$ & $2.27^*$ & $90.2\%$ \\
+\midrule
+\textbf{Graph PPO (Ours)} & $\mathbf{9965.4 \pm 435.5}$ & $\mathbf{14.0\%}$ & $\mathbf{0.823}$ & $\mathbf{3.18^* / 7.11}$ & $\mathbf{89.7\%}$ \\
+\midrule
+Rolling MILP ($W=4$) & $11812.2 \pm 577.2$ & $32.0\%$ & $0.917$ & $205.26$ & $99.4\%$ \\
+Exact DP Oracle ($S=6$) & -- & -- & -- & $9463.59$ ($S=6$) & $100.0\%$ \\
+\bottomrule
+\end{tabular}}
+\par\vspace{2pt}\footnotesize\raggedright
+$^*$\textit{Thời gian suy luận đơn tiến trình không tải ($2.27$ / $3.18\text{ ms}$) và đánh giá song song ($7.11\text{ ms}$). Tại $S=128$ ($N=256$ đỉnh cổng), \texttt{Graph PPO} đạt $\mathbf{9028.2\text{ Gbit}}$ (+6.0\% vs \texttt{MLP PPO}, +19.8\% vs \texttt{Lookahead Persistence}) chỉ trong $\mathbf{17.16\text{ ms}}$ quyết định.}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.485\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig2_pareto_throughput_latency.pdf}
+    \caption{Biên Pareto giữa Tổng luồng và Thời gian quyết định mỗi khe ($S=16, d_e=2$). \texttt{Graph PPO} nhanh hơn \texttt{Rolling MILP} $\sim 64.5\times$ không tải và vượt toàn bộ thuật toán không dùng MILP đa khe.}
+    \label{fig:pareto_delay}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.485\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig3_atp_delay_sweep.pdf}
+    \caption{Biến thiên Tổng luồng khi tăng trễ kích hoạt $d_e \in \{0,\dots,5\}$ ($\tau_{\mathrm{warm}}\in[0,50]\text{ s}$). Tại $d_e=5 > W$, cửa sổ hữu hạn $W=4$ của \texttt{Rolling MILP} bị mù và sụt xuống $4775.7$, trong khi PPO dẫn đầu toàn bảng ($6878.5$--$7206.8$).}
+    \label{fig:delay_sweep}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.555\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig4_constellation_scaling.pdf}
+    \caption{Khái quát hóa Zero-shot từ mô hình học tại $S=16$ lên $S=32, 64, 128$ (không huấn luyện lại). \texttt{Graph PPO} vượt \texttt{MLP PPO} ở tất cả các mức $S$ với độ trễ tuyến tính $<18\text{ ms}$.}
+    \label{fig:scale_oracle}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.425\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig7_oracle_gap.pdf}
+    \caption{Đối chiếu khoảng cách tới nghiệm tối ưu toàn cục của \texttt{Exact DP Oracle} trên $S=6, T=5$. Hai mô hình PPO đạt $\sim 90\%$ chuẩn toàn cục trong $<2\text{ ms}$.}
+    \label{fig:oracle_gap}
+  \end{minipage}
+\end{figure}
+
+\clearpage
+\appendix
+\section{Bảng Ánh xạ Ký hiệu Toán học sang Miền Ứng dụng}
+
+Bảng~\ref{tab:mapping} dùng để đối chiếu nhanh khi cần trình bày bối cảnh ứng dụng thực tế (lập lịch liên kết quang liên vệ tinh quỹ đạo tầm thấp LEO) từ mô hình đồ thị thuần túy ở các phần trên.
+
+\begin{table}[H]
+\centering\small
+\caption{Ánh xạ từ khái niệm Đồ thị / Tối ưu tổ hợp sang Bối cảnh Vật lý Mạng Vệ tinh.}
+\label{tab:mapping}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Ký hiệu / Khái niệm Toán học (Mục 1--4)} & \textbf{Ý nghĩa trong Hệ thống Mạng Vệ tinh Quang (LEO)} \\
+\midrule
+Siêu nút $s \in \mathcal{S} = \{0,\dots,S-1\}$ & Vệ tinh thứ $s$ trong chòm sao quỹ đạo tầm thấp ($S = 16..128$) \\
+Đỉnh cổng $u \in \mathcal{V}$ ($|\mathcal{V}|=N$) và phân hoạch $\sigma(u)$ & Đầu cuối thu phát laser (LCT) đặt trên vệ tinh $\sigma(u)$ \\
+Cạnh ứng viên $e=\{u,v\} \in \mathcal{E}$ & Liên kết quang liên vệ tinh tiềm năng (ISL) giữa hai LCT \\
+Mặt nạ khả dụng $v_{e,t} \in \{0,1\}$ & Điều kiện tầm nhìn thẳng không bị Trái Đất che và nằm trong trường nhìn \\
+Trọng số dung lượng $C_{e,t} \ge 0$ & Băng thông kênh quang tại bước $t$ (theo cự ly và suy hao chùm tia) \\
+Trễ kích hoạt $d_e \in \Z_{\ge 0}$ và trạng thái $a_{e,t}$ & Số khe thời gian pha bắt, bám, hướng búp tia (ATP warm-up delay) \\
+Tỷ lệ chiếm dụng vô ích $\rho_{\mathrm{warm}}$ & Tỷ lệ LCT đang khóa pha ATP chưa truyền được dữ liệu (\textit{ATP thrashing}) \\
+Tập nguồn $\mathcal{S}_{\mathrm{src}}$, $G_{g,t}$, $D_{v,t}$ & Các vệ tinh nối trạm mặt đất (Gateway), công suất phát và nhu cầu vùng phủ \\
+Đồ thị co cụm $\mathcal{G}_{\mathrm{flow}}(t)$ và bài toán LP $\Phi_t^*$ & Mạng định tuyến mức vệ tinh (chuyển mạch nội vệ tinh miễn trễ ATP) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\end{document}

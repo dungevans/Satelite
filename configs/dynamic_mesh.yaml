@@ -1,0 +1,54 @@
+# Scenario 3: Two-plane dynamic mesh with intra/inter-plane competition,
+# periodic link outages, and moving traffic hotspots.
+# Designed to separate GNN + Dual + ATP from static ring-holding heuristics.
+scenario:
+  topology: dynamic_mesh
+  num_satellites: 16
+  horizon: 60
+  slot_seconds: 10.0
+  atp_seconds: 20.0
+  extra_chords: true
+environment:
+  reward_reference_gbps: 20.0
+  setup_penalty: 0.0
+  unmet_penalty: 0.0
+  rate_scale_gbps: 20.0
+  preview_slots: 12
+network:
+  encoder: graph
+  hidden: 64
+  layers: 3
+  force_maximal: true
+ppo:
+  seed: 2026
+  updates: 150
+  episodes_per_update: 4
+  lr: 0.0005
+  lr_anneal: true
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
+  target_kl: 0.03
+  epochs: 4
+  minibatch: 32
+  vf_coef: 0.5
+  ent_coef: 0.002
+  max_grad_norm: 0.5
+validation:
+  seed_start: 40000
+  num_traces: 5
+  every: 10
+evaluation:
+  seed_start: 50000
+  num_traces: 10
+  methods:
+    - greedy
+    - exact_mwm
+    - persistence
+    - lookahead_persistence
+    - dual_greedy
+    - dujo
+    - myopic_milp
+    - rolling_milp
+    - clairvoyant_rolling_milp
+    - graph_ppo

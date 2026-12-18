@@ -1,0 +1,317 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage{amsmath,amsfonts}
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\IfFileExists{/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf}{%
+\setmainfont{NimbusRoman}[
+  Path=/usr/share/fonts/opentype/urw-base35/,
+  Extension=.otf,
+  UprightFont=*-Regular,
+  BoldFont=*-Bold,
+  ItalicFont=*-Italic,
+  BoldItalicFont=*-BoldItalic
+]
+}{\setmainfont{TeX Gyre Termes}}
+\usepackage[margin=0.78in,top=0.72in,bottom=0.72in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{placeins}
+
+\graphicspath{{conference_figures/}}
+
+\renewcommand{\thesection}{\Roman{section}}
+\titleformat{\section}{\large\bfseries}{\Roman{section}.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\Alph{subsection}.}{0.45em}{}
+\titlespacing*{\section}{0pt}{7.5pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4.5pt}{2pt}
+
+\setlength{\parskip}{3.5pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{7pt}
+\setlength{\floatsep}{6pt}
+\setlength{\intextsep}{6pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\small\thepage}
+
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\SiLU}{SiLU}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\MLP}{MLP}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries ATP-Aware Graph Reinforcement Learning for Dynamic Laser Inter-Satellite Link Scheduling}\\[5pt]
+  {\large Dung Tran Tuan\textsuperscript{1}, Hung Viet Tran\textsuperscript{2}, and Duy Nguyen Van\textsuperscript{2}}\\[2pt]
+  {\small \textsuperscript{1}Hanoi University of Science and Technology, Hanoi, Vietnam\\
+  \textsuperscript{2}Phenikaa University, Hanoi, Vietnam}
+\end{center}
+\vspace{1pt}
+
+{\small\bfseries\indent\textit{Abstract}---Acquisition, tracking, and pointing (ATP) occupy both laser terminals before a new optical link can carry traffic. A scheduler that frequently selects the highest-rate link can therefore deliver less traffic than one that retains an existing connection. We study how this acquisition delay affects terminal matching in low Earth orbit. Our graph actor--critic selects disjoint terminal pairs using acquisition progress, predicted visibility, and congestion feedback from the preceding slot. On ten synthetic 16-satellite traces, the policy delivered 9,965 Gbit per 600-second episode, 5.2\% more than a grid-biased persistence heuristic. A four-slot mixed-integer planner delivered 11,812 Gbit but required 205.26 ms per decision, compared with 7.11 ms for the policy. The trained policy also ran on synthetic meshes of up to 128 satellites without retraining. On ten 24-satellite windows derived from Starlink orbital elements with synthetic traffic, the graph and local neural policies delivered 2,668 and 2,684 Gbit, respectively. The results quantify the cost of faster scheduling and leave the throughput benefit of graph message passing uncertain on the two primary test sets.\par}
+
+\vspace{1.5pt}
+{\small\bfseries\indent\textit{Index Terms}---LEO constellations, laser inter-satellite links, acquisition, tracking, and pointing, graph reinforcement learning, autoregressive matching.\par}
+
+\section{Introduction and Related Work}
+Consider a satellite whose two laser communication terminals already carry traffic. A neighboring satellite enters view and offers a higher link rate. Switching one terminal to this neighbor immediately removes an active route. The replacement link may remain in acquisition for several slots, and other traffic may fill the available capacity by the time acquisition ends. The scheduler must decide whether the future gain justifies the interruption.
+
+This decision matters in low Earth orbit (LEO), where orbital motion changes the set of feasible optical links. Structured topologies provide predictable routes across a moving constellation~\cite{grid}. Studies of laser inter-satellite link (LISL) setup have quantified the latency of establishing new links and examined how that latency affects on-demand routing~\cite{setup,routing}. Here we examine a complementary question. With a limited number of steerable terminals, which links should remain connected as demand shifts?
+
+Recent work couples terminal matching to traffic allocation. Gu et al. use Lagrangian prices to coordinate matching and routing within a snapshot~\cite{dujo}. DeepLaDu learns to infer link prices from graph features~\cite{deep}. We use congestion information differently. A routing linear program (LP) supplies feedback after each decision. The policy combines this delayed feedback with the age of each connection and selects a matching for the next slot. The age records how much acquisition time a switch would discard.
+
+We evaluate three questions. How much traffic does this policy deliver relative to snapshot matching and short-horizon optimization? How do acquisition delay and network size change the comparison? Finally, does exchanging messages between terminals improve on a local neural policy with the same matching decoder? We distinguish the last question from the performance of the complete scheduling system.
+
+\section{System Model}
+\subsection{Terminal Constraints and Acquisition}
+Let $\mathcal S$ contain $S$ satellites and $\mathcal V$ contain $N$ terminals. The map $\sigma(u)$ identifies the satellite carrying terminal $u$. Each candidate edge $e=\{u,v\}\in\mathcal E$ joins terminals on distinct satellites. At slot $t$, visibility $v_{e,t}$ indicates whether the geometry permits a connection, and $C_{e,t}$ is its rate in Gbit/s. With $\delta(u)$ denoting the edges incident on $u$, the binary decision $c_{e,t}$ must satisfy
+\begin{equation}
+ \sum_{e\in\delta(u)} c_{e,t}\leq 1\quad(\forall u\in\mathcal V),\qquad
+ c_{e,t}\leq v_{e,t}\quad(\forall e\in\mathcal E).
+ \label{eq:matching}
+\end{equation}
+Acquisition, tracking, and pointing (ATP) impose a setup delay $\tau_e$. We model setup as $d_e=\lceil\tau_e/\Delta t\rceil$ complete slots of length $\Delta t$. Let $h_{e,t}$ count consecutive selections before slot $t$, capped at $d_e$. Starting with $h_{e,0}=0$ and $c_{e,-1}=0$, we define readiness $a_{e,t}$ and the next age by
+\begin{equation}
+ a_{e,t}=c_{e,t}\mathbf{1}\{h_{e,t}\geq d_e\},\qquad
+ h_{e,t+1}=c_{e,t}\min\{d_e,h_{e,t}+1\}.
+ \label{eq:age}
+\end{equation}
+A start occurs when $c_{e,t}(1-c_{e,t-1})=1$. For $d_e=2$, a link selected in slots 0, 1, and 2 first carries traffic in slot 2. Releasing it resets its age (Fig.~\ref{fig:loop}). Both terminals remain occupied throughout acquisition.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.74\linewidth]{schedule.pdf}
+\caption{Scheduling and routing within a slot (top). The lower timeline follows one terminal pair with a two-slot acquisition delay. Restarting the connection in slot 4 requires a new acquisition.}\label{fig:loop}
+\end{figure}
+
+\subsection{Rate Allocation and Congestion Feedback}
+We assume symmetric full-duplex links. For each satellite pair $i,j$, let $\mathcal E_{ij}$ collect the terminal pairs connecting them. Each direction has capacity $\bar C_{ij,t}=\sum_{e\in\mathcal E_{ij}}a_{e,t}C_{e,t}$. We remove zero-capacity arcs and assign each remaining arc weight $1/\bar C_{ij,t}$. The resulting shortest path $P_{sd,t}$ is fixed for each reachable pair of distinct supply and demand satellites $(s,d)\in\mathcal K_t$.
+
+Let $G_{s,t}$ denote feeder supply, $D_{d,t}$ requested traffic, and $q_{sd}$ the allocated rate in this slot. All sums below use pairs in $\mathcal K_t$. Every scheduler uses the same evaluator:
+\begin{equation}
+\begin{aligned}
+Y_t^*={}&\max_{q\geq0}\ \sum_{(s,d)\in\mathcal K_t}q_{sd}\\
+\text{subject to}\quad
+ &\sum_{(s,d):\,(i,j)\in P_{sd,t}}q_{sd}\leq\bar C_{ij,t} &&\forall (i,j),\\
+ &\sum_d q_{sd}\leq G_{s,t} &&\forall s,\\
+ &\sum_s q_{sd}\leq D_{d,t} &&\forall d .
+\end{aligned}\label{eq:lp}
+\end{equation}
+Unreachable pairs receive zero service. The evaluator uses HiGHS to minimize the negative sum of rates. If $\tilde\mu_{ij,t}$ is the solver marginal for an arc constraint, its nonnegative price in the maximization convention is $y_{ij,t}=\max(0,-\tilde\mu_{ij,t})$. We use $\lambda_{ij,t}=\min(1,\max(y_{ij,t},y_{ji,t}))$ for terminal links joining $i$ and $j$.
+
+An inactive candidate has no direct capacity marginal. For endpoints in the same component, the policy receives the sum of prices along their shortest path, capped at one. A candidate bridging disconnected components receives a score of one if it could connect residual supply to unmet demand, and zero otherwise. This score estimates the usefulness of a new connection. It does not measure the derivative of throughput after routes change.
+
+
+\section{Problem Formulation}
+Let $\mathcal I_t$ contain current supply, demand, link capacities, visibility, acquisition state, past routing feedback, and the geometry forecast available to the scheduler. Future traffic is unavailable. With $\Pi$ denoting policies using this information under (\ref{eq:matching})--(\ref{eq:age}), our evaluation objective is
+\begin{equation}
+ \max_{\pi\in\Pi}\ \mathbb E_\pi\!\left[\sum_{t=0}^{T-1}\Delta t\,Y_t^*\right],
+ \qquad c_t\sim\pi(\cdot\mid\mathcal I_t).
+ \label{eq:objective}
+\end{equation}
+The actor observes the fraction of visible slots from $t$ through $\min(t+11,T-1)$ for each candidate. This assumes predictable geometry and scheduled synthetic outages. The optimization baseline receives a shorter, more detailed forecast described in Section~\ref{sec:experiments}.
+
+\section{Proposed Solution}
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=0.94\linewidth]{architecture.pdf}
+\caption{Separate actor and critic networks. The actor selects a feasible matching. During training, the critic supplies value estimates for the advantage calculation.}
+\label{fig:arch}
+\end{figure}
+\subsection{Decoupled Edge-Updating Graph Encoder}
+Each terminal has five inputs describing host supply, demand, port index, visible degree, and gateway status. The eleven edge inputs are visibility, scaled capacity, normalized age, previous selection, scaled delay, previous price, a price observation flag, visibility preview, readiness if selected, candidate congestion score, and previous load. Global features summarize time, supply, demand, load ratio, and visibility.
+
+
+The actor has three graph layers and the critic has one (Fig.~\ref{fig:arch}). Both use $H=64$ channels. At layer $l$, let $\tilde h_u^{(l)}=\LN(h_u^{(l)})$ denote the normalized terminal embedding, $\mathcal N(u)$ the candidate neighbors, and $\mathcal V_i$ the terminals on satellite $i$. 
+
+For edge embedding $e_{uv}^{(l)}$ and visibility $v_{uv,t}=v_{\{u,v\},t}$, multilayer perceptrons (MLPs) and averaging give
+\begin{equation}
+  \bar{m}_u^{\mathrm{ISL}} = \frac{\sum_{v\in\mathcal{N}(u)} v_{uv,t}\,\MLP_{\mathrm{msg}}\!\big([\tilde{h}_u^{(l)}+\tilde{h}_v^{(l)},\; |\tilde{h}_u^{(l)}-\tilde{h}_v^{(l)}|,\; e_{uv}^{(l)}]\big)}{\max(1,\sum_{v\in\mathcal{N}(u)} v_{uv,t})}, \qquad
+  \bar{m}_u^{\mathrm{sat}} = \frac{1}{|\mathcal{V}_{\sigma(u)}|}\sum_{v:\sigma(v)=\sigma(u)} \tilde{h}_v^{(l)}.
+\end{equation}
+Nodes update with a learned residual scale~\cite{touvron2021} ($\gamma_n^{(l)}=0.2$ initially) as $h_u^{(l+1)} = h_u^{(l)} + \gamma_n^{(l)}\MLP_{\mathrm{upd}}([\tilde{h}_u^{(l)}, \bar{m}_u^{\mathrm{ISL}}, \bar{m}_u^{\mathrm{sat}}])$. Normalized endpoints $\hat{h}_u^{(l+1)} = \LN(h_u^{(l+1)})$ then drive a visibility-gated residual edge update:
+\begin{equation}
+  e_{uv}^{(l+1)} = e_{uv}^{(l)} + \gamma_e^{(l)}\, v_{uv,t}\cdot \MLP_{\mathrm{edge}}\!\big([\hat{h}_u^{(l+1)}+\hat{h}_v^{(l+1)},\; |\hat{h}_u^{(l+1)}-\hat{h}_v^{(l+1)}|,\; \LN(e_{uv}^{(l)})]\big).
+\end{equation}
+
+The actor pools the mean node and edge embeddings, concatenates them with the global inputs, and combines this context with each edge embedding, the endpoint sum, and the absolute endpoint difference. The critic uses separate pooled embeddings to estimate $V(o_t)$ for observation $o_t$.
+\subsection{Sequential Selection and Feasibility}
+For each edge $e$, the actor produces a scalar logit $b_e$ and two vectors $q_e,k_e\in\mathbb R^{H}$ with $H=64$. At step $j\geq1$, let $e_1,\ldots,e_{j-1}$ be the previous selections and $U_j=\bigcup_{i<j} e_i$ the occupied terminals. The available set and conditional logit are
+\begin{align}
+ \mathcal A_j &= \{\{u,v\}\in\mathcal E:v_{uv,t}=1,\ u\notin U_j,\ v\notin U_j\},\\
+ \ell_{j,e}&=b_e+\frac{q_e^\top}{\sqrt H}
+ \frac{\sum_{i<j}k_{e_i}}{\max(1,\lfloor N/2\rfloor)},\qquad e\in\mathcal A_j .
+\end{align}
+A masked softmax excludes all other edges. Selecting an edge removes both endpoints from subsequent choices. By induction, no two selected edges share a terminal. The decoder stops when $\mathcal A_j$ is empty, after at most $\lfloor N/2\rfloor$ selections. The resulting matching is maximal. This restriction excludes decisions that deliberately leave a feasible pair idle, which can matter when an extra link changes the shortest paths.
+
+For $K$ selected edges and $M=|\mathcal E|$ candidates, scoring the sequence costs $O(KMH)$ with cached queries and keys. For bounded candidate degree and a fixed number of terminals per satellite, this term grows at most quadratically with $S$.
+
+\subsection{Training}
+We train with normalized reward $r_t=Y_t^*/B_0$ and discount $\gamma=0.99$. This objective places more weight on early service than the finite sum in (\ref{eq:objective}). We use generalized advantage estimation~\cite{gae} with parameter 0.95. At a time-limit truncation the critic bootstraps from the updated terminal state with the final observed external inputs carried forward. This approximates a continuation beyond the recorded trace.
+
+Let $L_t$ be the sum of conditional log probabilities of the selected sequence and $L_t^{\rm old}$ its value under the rollout policy. We use a length-normalized variant of proximal policy optimization (PPO)~\cite{ppo}:
+\begin{equation}
+ R_t=\exp\!\left(\clip\left(\frac{L_t-L_t^{\rm old}}{\max(1,K_t)},-10,10\right)\right),\qquad
+ J_t=\min\{R_t\hat A_t,\operatorname{clip}(R_t,0.8,1.2)\hat A_t\}.
+\end{equation}
+Here $K_t$ counts selected edges and $\hat A_t$ is the advantage estimate. We maximize the clipped term with an entropy bonus normalized by the same count and weighted by 0.002. Before numerical clipping, the ratio is the geometric mean of the conditional ratios for a nonempty sequence. Its clipping range differs from that of the joint ratio.
+
+On orbital traces we first train the actor for 15 epochs on four-slot planner decisions and fit the critic to discounted teacher returns for 35 epochs. For each nonempty teacher matching, we sample a permutation and expose its prefixes. At each prefix the loss is the negative logarithm of the total probability assigned to the remaining teacher edges. Averaging over the prefix positions permits any remaining teacher edge to be selected next.
+
+
+For a teacher set $\mathcal M$ and a sampled order $(e_1,\ldots,e_m)$, let $\mathcal R_j=\mathcal M\setminus\{e_1,\ldots,e_{j-1}\}$. The set-aware behavioral cloning loss is
+\begin{equation}
+ \mathcal L_{\rm BC}=-\frac{1}{m}\sum_{j=1}^m\log\left(\sum_{e\in\mathcal R_j}\pi_\theta(e\mid o_t,e_1,\ldots,e_{j-1})\right),\qquad m>0.
+\end{equation}
+\section{Performance Evaluation}\label{sec:experiments}
+\subsection{Traffic and Geometry}
+Each episode lasts 60 slots of 10 s. The default acquisition delay is 20 s. Both suites assign \emph{two} terminals to each satellite. The main evaluation uses ten held-out episodes per suite and five independently seeded training runs per neural method.
+
+\noindent\textbf{Dynamic mesh.}
+The synthetic network contains two planes of eight satellites each. Ring links, inter-plane links, and chords compete for terminals. Alternating ring edges remain visible for 14 of every 20 slots while the others stay visible. Inter-plane edges and chords remain visible for 11 of 16 and 10 of 18 slots, respectively. Link rates vary sinusoidally around base rates of 6--15 Gbit/s. A gateway in each plane supplies $22\pm2$ Gbit/s. A three-satellite hotspot moves by three satellite indices every 15 slots and adds 6.5 Gbit/s of demand at each affected non-gateway satellite.
+
+\noindent\textbf{Orbital traces.}
+For 1 December 2026, we propagate two planes of 12 Starlink satellites using SGP4 and two-line element (TLE) data. The dataset contains 16 training, six validation, and ten test windows interleaved over one day, with 45 min between consecutive window starts. The generator checks Earth obstruction, a 3,500 km range limit, and a $60^\circ$ field-of-regard half-angle. One port favors directions along the orbital track and the other favors transverse directions. Two satellites selected by cumulative visibility over each window provide 20 Gbit/s each. This offline placement favors well-connected satellites. Demand varies with proximity to geographic population centers. Both the feeder supply and the traffic are synthetic.
+
+For distance $z$ in meters, we model a Gaussian beam with pointing jitter following the optical model used for the snapshot benchmark~\cite{dujo}. Let $w_0=2\lambda/(\pi\theta)$, $z_R=\pi w_0^2/\lambda$ and $w(z)=w_0\sqrt{1+(z/z_R)^2}$. With jitter threshold $\theta_*=\sigma_j\sqrt{-2\ln\epsilon}$, the intensity and effective rate in Gbit/s are
+\begin{align}
+ I(z)&=\frac{2P}{\pi w(z)^2}\exp\!\left[-2\left(\frac{\theta_*z}{w(z)}\right)^2\right],\\
+ C(z)&=\frac{(1-\epsilon)B}{2\cdot10^9}
+ \log_2\!\left(1+\frac{(I(z)A_r\eta)^2}{2\pi\mathrm{e}\,i_n^2}\right).
+\end{align}
+We use wavelength $\lambda=1.55\,\mu$m, full divergence $\theta=100\,\mu$rad, jitter scale $\sigma_j=10\,\mu$rad, outage parameter $\epsilon=10^{-3}$, power $P=20$ W, bandwidth $B=1$ GHz, aperture area $A_r=0.01$ m$^2$, responsivity $\eta=0.5$ A/W, and noise current $i_n=0.3\,\mu$A. These parameters give deterministic rates.
+
+\subsection{Comparators and Evaluation Protocol}
+MRate maximizes the sum of visible link rates by weighted matching~\cite{matching}. Duration matching favors consecutive visible slots in the preview. Grid-biased persistence retains feasible old links and greedily fills free ports using an intra-plane adjacency bonus, visibility fraction, and a small rate term. This adaptive heuristic differs from a fixed grid~\cite{grid}. Persistence keeps visible links before filling spare ports by rate. ATP lookahead favors links with usable slots after setup. Dual greedy also uses delayed congestion feedback. We also evaluate a snapshot implementation of the dual matching and routing method DuJo~\cite{dujo}.
+
+The receding-horizon mixed-integer linear program (RH-MILP) plans joint matching and source-based flows over up to four slots. It reads predicted visibility and optical rates for each slot, holds the current supply and demand fixed, and applies only the first matching. Its solver time limit is 250 ms with a 1\% target relative gap. The myopic variant plans one slot and ignores setup during planning. All chosen actions undergo the same ATP transition and fixed-path evaluation in (\ref{eq:lp}). The planner's internal flow model therefore differs from the evaluator.
+
+We call the graph policy Graph PPO. Both neural models use the same selection rule. The local MLP omits message passing. The input rate scale and reward divisor $B_0$ are both 20 Gbit/s on the mesh and are 12 and 10 Gbit/s, respectively, on TLE windows. Mesh training uses 150 updates of four episodes with initial learning rate $5\times10^{-4}$. TLE training uses 80 updates of eight episodes with initial rate $2.5\times10^{-4}$. Evaluation uses deterministic neural decisions.
+
+We average delivery across the five trained models on each trace before computing paired differences. We resample ten paired traces with replacement 5,000 times and report percentile intervals. These intervals describe trace variation conditional on the trained models. We report training variation separately as the standard deviation (SD) of the five seed means. Decision times exclude the shared routing evaluation and represent elapsed time in the recorded runs.
+
+
+\begin{table}[htbp]
+\centering\small
+\caption{Mean volume per 600 s, acquisition occupancy ($\rho_{\rm ATP}$), and mean decision time per slot. SD denotes variation across five training-seed means. Each suite contains ten test episodes.}
+\label{tab:main}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}
+\toprule
+&\multicolumn{4}{c}{Dynamic mesh ($S=16$)}&\multicolumn{4}{c}{Starlink TLE ($S=24$)}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Method & Gbit ($\pm$SD)& $\rho_{\rm ATP}$ & Jain & ms & Gbit ($\pm$SD)& Starts & $\rho_{\rm ATP}$ & ms\\
+\midrule
+MRate & 3572.8 & 52.0\% & 0.674 & 0.98 & 2647.0 & 20.8 & 5.2\% & 0.97 \\
+Duration matching & 7433.0 & 28.9\% & 0.744 & 0.84 & 2270.5 & 36.5 & 8.1\% & 1.24 \\
+Persistence & 7572.1 & 15.8\% & 0.666 & 0.04 & 2638.4 & 17.1 & 4.4\% & 0.05 \\
+Dual greedy & 8352.8 & 18.9\% & 0.712 & 0.06 & 2638.4 & 18.0 & 4.5\% & 0.06 \\
+ATP lookahead & 8911.8 & 10.7\% & 0.726 & 0.06 & 2638.4 & 16.9 & 4.3\% & 0.07 \\
+Grid-biased persistence & 9471.3 & 10.1\% & 0.764 & 0.07 & 1801.9 & 15.9 & 4.2\% & 0.07 \\
+DuJo &6553.6&63.7\%&0.757&140.49&2949.6&54.1&12.1\%&109.38 \\
+Myopic MILP & 7756.1 & 51.4\% & 0.837 & 115.38 & 2962.0 & 21.1 & 5.4\% & 8.48 \\
+RH-MILP & 11812.2 & 32.0\% & 0.917 & 205.26 & 2968.1 & 21.1 & 5.3\% & 19.11 \\
+\midrule
+Local MLP & 9633.5 $\pm$ 685.3 & 10.7\% & 0.790 & 5.10 & 2684.1 $\pm$ 211.5 & 17.8 & 4.5\% & 6.47 \\
+No ATP features & 9052.1 $\pm$ 1052.1 & 24.2\% & 0.772 & 6.71 & --- & --- & --- & --- \\
+No selection context & 9980.3 $\pm$ 746.0 & 13.6\% & 0.795 & 6.80 & --- & --- & --- & --- \\
+No dual features & 10035.8 $\pm$ 171.8 & 12.2\% & 0.809 & 6.77 & 2573.2 $\pm$ 142.3 & 90.4 & 14.4\% & 6.66 \\
+Graph PPO & 9965.4 $\pm$ 435.5 & 14.0\% & 0.823 & 7.11 & 2668.1 $\pm$ 149.2 & 24.1 & 5.6\% & 7.68 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+Acquisition occupancy is the share of selected link-slots spent waiting for setup:
+\begin{equation}
+ \rho_{\rm ATP}=\frac{\sum_{t,e}c_{e,t}(1-a_{e,t})}{\max(1,\sum_{t,e}c_{e,t})}.
+\end{equation}
+
+Jain's index is $(\sum_i x_i)^2/(n\sum_i x_i^2)$, where $x_i$ is the fraction of cumulative demand served at each of the $n$ satellites with positive demand. Starts count acquisitions per episode. Dashes indicate unevaluated variants.
+\subsection{Delivered Volume and Scheduling Time}
+Table~\ref{tab:main} shows that the ranking depends on the traffic and geometry. On the mesh, Graph PPO delivered 494.1 Gbit more than grid-biased persistence on average and won on eight of ten traces. Its mean volume was 15.6\% below RH-MILP, while the planner took 28.9 times as long per decision. Both mean times fit within the 10 s slot. The observed advantage concerns computation time and does not establish an end-to-end deadline guarantee.
+
+On TLE windows the gain over the grid heuristic reached 48.1\%, but the result depends strongly on the comparator. MRate trailed Graph PPO by only 21.1 Gbit, with a paired 95\% interval of $[-50.7,84.3]$ Gbit. DuJo delivered 281.5 Gbit more than Graph PPO. Myopic MILP achieved nearly the same delivery as RH-MILP at 8.48 ms per decision, only 0.80 ms above Graph PPO. For these windows a short optimization model is a competitive alternative.
+
+\subsection{What Do the Features Contribute?}
+The paired intervals for Graph PPO versus the local MLP include zero in both suites (Table~\ref{tab:paired}). The data do not establish a throughput gain from message passing alone.
+
+\begin{table}[htbp]
+\caption{Graph PPO minus each comparator in Gbit. Intervals are paired 95\% trace bootstrap intervals. Wins count positive trace-level differences.}\label{tab:paired}
+\centering\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Suite & Comparator & Mean & Interval & Wins\\
+\midrule
+Mesh & Grid-biased persistence & $494.1$ & $[44.8,928.6]$ & 8/10\\
+ & Local MLP & $331.9$ & $[-15.4,641.7]$ & 8/10\\
+ & No dual features & $-70.4$ & $[-250.1,132.8]$ & 3/10\\
+\midrule
+TLE & Grid-biased persistence & $866.2$ & $[207.3,1673.0]$ & 7/10\\
+ & Local MLP & $-15.9$ & $[-115.9,107.4]$ & 2/10\\
+ & No dual features & $94.9$ & $[-15.1,258.1]$ & 5/10\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the mesh, MRate spent 52.0\% of occupied link-slots in acquisition, compared with 14.0\% for Graph PPO and 10.1\% for grid-biased persistence. The latter delivered less traffic despite spending less time acquiring links. A scheduler can preserve connections that no longer serve the moving hotspot.
+
+Removing age, delay, previous selection, readiness, the observation flag, and load together reduced mesh volume to 9,052.1 Gbit and increased acquisition occupancy to 24.2\%. Removing only the decoder's learned selection context while retaining feasibility masks yielded 9,980.3 Gbit with a seed SD of 746.0 Gbit. The full decoder had a smaller observed SD but a slightly lower mean.
+
+Removing prices, the observation flag, projected scores, and load together raised TLE starts from 24.1 to 90.4 and occupancy from 5.6\% to 14.4\%. This comparison cannot isolate the effect of prices.
+
+\subsection{When Does the Planning Horizon Matter?}
+A fresh link started at $t$ can first carry data at $t+d_e$. A $W$-slot plan ends at $t+W-1$. Thus a new link contributes no payload within the plan when $d_e\geq W$, although a partially acquired link can still contribute. For $W=4$, the boundary occurs at 40 s. The sweep brackets this point with measurements at 30 and 50 s (Fig.~\ref{fig:delay}).
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.49\linewidth}
+\includegraphics[width=\linewidth]{atp.pdf}
+\caption{Mean volume on ten mesh traces. The 40 s boundary lies between measured settings.}\label{fig:delay}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\includegraphics[width=\linewidth]{scale.pdf}
+\caption{Decision time per slot on a separate mesh sweep with five traces per network size.}\label{fig:scale}
+\end{minipage}
+\end{figure}
+RH-MILP delivery fell from 10,334 Gbit at 30 s to 4,776 Gbit at 50 s. At 50 s Graph PPO delivered 6,878 Gbit, below the local MLP (7,207 Gbit) and grid heuristic (7,094 Gbit). This comparison identifies a limitation of the selected horizon. A longer planning window or a terminal value could change the ranking.
+
+\subsection{Transfer to Larger Meshes}
+We applied the policies trained at $S=16$ to meshes of 16, 32, 64, and 128 satellites without changing their parameters. This separate sweep used five traces per size. At $S=128$, Graph PPO delivered 9,028 Gbit, compared with 8,514 for the local MLP and 8,394 for grid-biased persistence. The graph policy had a higher sample mean than both comparators at all four sizes.
+
+
+
+The two weighted matching methods were faster than Graph PPO at 16 and 32 satellites (Fig.~\ref{fig:scale}). At 128 satellites, Graph PPO required 17.16 ms, compared with 41.29 ms for MRate and 37.57 ms for duration matching. RH-MILP was evaluated only through 32 satellites. The timing runs differ even at $S=16$ (3.18 ms for Graph PPO in the sweep versus 7.11 ms in Table~\ref{tab:main}). We therefore compare timings within each experiment and avoid extrapolating to flight hardware.
+
+\FloatBarrier
+\subsection{Scope and Limitations}
+The TLE windows share one orbital day and one gateway placement rule. The results therefore cannot establish performance under independent traffic histories or measured feeder outages. The acquisition model also assigns a fixed setup time regardless of slew angle. A useful extension would measure the effect of angle-dependent setup times and imperfect visibility predictions.
+\section{Conclusion}
+Graph PPO reduced scheduling time relative to four-slot planning at the cost of lower delivered volume. Its advantage over grid-biased persistence extended to orbital traces, where local neural scheduling and myopic optimization were also competitive. Longer planning horizons, separate price and load ablations, and independent orbital days would help establish when graph processing justifies its cost.
+
+\begingroup
+\footnotesize
+\setlength{\itemsep}{1pt}
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{9}
+\bibitem{grid} Bhattacherjee, D., Singla, A.: Network topology design at 27,000 km/hour. In: Proceedings of CoNEXT, pp. 341--354 (2019)
+\bibitem{setup} Bhattacharjee, D., Chaudhry, A.U., Yanikomeroglu, H., Hu, P., Lamontagne, G.: Laser inter-satellite link setup delay: Quantification, impact, and tolerable value. arXiv:2301.05285 (2023)
+\bibitem{routing} Bhattacharjee, D., et al.: On-demand routing in LEO mega-constellations with dynamic laser inter-satellite links. arXiv:2406.01953 (2024)
+\bibitem{dujo} Gu, Z., Choi, J., Park, J.: Joint laser inter-satellite link matching and traffic flow routing in LEO mega-constellations via Lagrangian duality. arXiv:2601.21914 (2026)
+\bibitem{deep} Gu, Z., Choi, J., Quek, T.Q.S., Park, J.: Duality-guided graph learning for real-time joint connectivity and routing in LEO mega-constellations. arXiv:2601.21921 (2026)
+\bibitem{touvron2021} Touvron, H., et al.: Going deeper with image transformers. In: ICCV, pp. 32--42 (2021)
+\bibitem{gae} Schulman, J., Moritz, P., Levine, S., Jordan, M.I., Abbeel, P.: High-dimensional continuous control using generalized advantage estimation. In: ICLR (2016)
+\bibitem{ppo} Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O.: Proximal policy optimization algorithms. arXiv:1707.06347 (2017)
+\bibitem{matching} Edmonds, J.: Paths, trees, and flowers. Can. J. Math. \textbf{17}, 449--467 (1965)
+
+\end{thebibliography}
+
+\endgroup
+\end{document}

@@ -1,0 +1,536 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}
+\setsansfont{Liberation Sans}
+\setmonofont{Liberation Mono}[Scale=0.88]
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+\graphicspath{{../results/paper_v04/figures/}}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\clamp}{clamp}
+\DeclareMathOperator{\SiLU}{SiLU}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\MLP}{MLP}
+
+\begin{document}
+
+\title{ATP-Aware Causal Graph Reinforcement Learning for Dynamic Laser Inter-Satellite Link Scheduling}
+
+\author{
+  \IEEEauthorblockN{Tran Tuan Dung}
+  \IEEEauthorblockA{
+    Independent Researcher / [Affiliation Placeholder]\\
+    Code \& Reproducibility: \url{https://github.com/dungevans}
+  }
+}
+
+\maketitle
+
+\begin{abstract}
+Dynamic Laser Inter-Satellite Link (LISL) scheduling in low Earth orbit (LEO) constellations must jointly select conflict-free laser terminal matchings across satellites while respecting physical Acquisition, Tracking, and Pointing (ATP) setup delays ($\tau_{\mathrm{ATP}} \in [10, 50]$~s). Snapshot-optimal solvers---including Maximum Weight Matching (MWM), Lagrangian dual decomposition (DuJo), and single-slot Mixed-Integer Linear Programming (MILP)---treat every time slot independently, causing severe \emph{ATP thrashing} where laser terminals spend up to 63.7\% of occupied time re-acquiring mirrors without carrying traffic. Meanwhile, causal receding-horizon MILP requires $>200$~ms per slot at 16 satellites and fails to scale to larger constellations. We propose an ATP-aware causal Graph Reinforcement Learning framework built around a decoupled edge-updating \texttt{GraphActorCritic} architecture. Specifically, we formulate LISL scheduling as a scale-free Markov Decision Process incorporating a discrete-time causal ATP state machine, exact fixed-path multi-commodity flow (MCF) Linear Programming shadow prices and projected candidate dual potentials, and scale-invariant graph observations. Our policy pairs a 3-layer node-and-edge message-passing encoder with an autoregressive conflict-masked matching decoder trained via edge-pick length-normalized Proximal Policy Optimization (PPO) and order-invariant Set-Aware Behavioral Cloning (Set-BC). Across 5 random seeds on a competing two-plane \texttt{dynamic\_mesh} testbed ($\tau_{\mathrm{ATP}}=20$~s), \texttt{Graph PPO} delivers $9965.4 \pm 435.5$~Gbit---surpassing \texttt{DuJo} by $+52.1\%$, \texttt{Persistence} by $+31.6\%$, and a new lookahead persistence heuristic by $+11.8\%$---while suppressing unready ATP occupancy to $14.0\%$ and achieving $89.7\%$ of an offline Exact Dynamic Programming Oracle in $1.85$~ms/slot ($5115\times$ faster). Trained exclusively at $S=16$ satellites, \texttt{Graph PPO} generalizes zero-shot up to $S=128$ satellites ($256$ terminals) in $17.16$~ms/slot, outperforming an MLP baseline at every scale by $+515$ to $+629$~Gbit and surpassing causal \texttt{Rolling MILP} at large delays ($\tau_{\mathrm{ATP}}=50$~s) and larger constellations ($S \ge 64$). We further validate our approach on a 24-satellite SGP4 Starlink FSO Gaussian-beam benchmark with geographic hotspot traffic ($2668.1 \pm 149.2$~Gbit, outperforming all greedy and lookahead heuristics).
+\end{abstract}
+
+\begin{IEEEkeywords}
+LEO satellite networks, laser inter-satellite links, acquisition tracking and pointing (ATP), graph neural networks, reinforcement learning, proximal policy optimization, autoregressive combinatorial matching.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Free-space optical (FSO) Laser Inter-Satellite Links (LISLs) form the backbone of high-throughput low Earth orbit (LEO) mega-constellations, offering multi-gigabit bandwidth, narrow beam divergence, and immunity to RF spectrum congestion~\cite{handley2018,bhattacherjee2019}. Unlike fixed wired topologies, each LEO satellite carries a limited number of Laser Communication Terminals (LCTs) (typically $N_{\mathrm{LCT}}=4$) whose optical links experience time-varying visibility due to orbital motion, attitude constraints, and eclipse or pointing outages. At every network control slot $\Delta t$ (e.g., $\Delta t = 10$~s), a topology manager must decide which visible inter-satellite terminal pairs to pair into a conflict-free matching so that traffic from ground-connected gateway satellites reaches all demand satellites over multi-hop paths.
+
+A central physical bottleneck often ignored or overly idealized in prior matching work is the mechanical and optical \emph{Acquisition, Tracking, and Pointing (ATP)} latency $\tau_{\mathrm{ATP}}$ required to steer gimbals, scan beacon beams, and establish phase lock before payload transmission can begin ($\tau_{\mathrm{ATP}} \approx 10$--$50$~s). When a link is newly selected, both incident LCTs remain physically occupied for $d_e = \lceil \tau_{\mathrm{ATP}}/\Delta t \rceil$ slots while transferring zero payload bits. Any snapshot-based optimizer---whether combinatorial Edmonds Maximum Weight Matching (MWM)~\cite{edmonds1965}, Lagrangian dual matching/routing decomposition such as DuJo~\cite{gu2026dujo}, or single-slot MILP---greedily rewires LCTs toward instantaneously higher-rate candidates at every slot. In dynamic multi-plane meshes, this myopic behavior induces catastrophic \emph{ATP thrashing}: links are repeatedly torn down before finishing ATP lock or shortly thereafter, causing unready terminal occupancy $\rho_{\mathrm{ATP}}$ to exceed $50$--$63\%$ and collapsing end-to-end throughput.
+
+Conversely, exact multi-slot temporal planning via causal receding-horizon MILP explicitly encodes the ATP countdown across a lookahead window $W$, avoiding thrashing. However, joint binary LCT matching and continuous Multi-Commodity Flow (MCF) MILP has exponential worst-case complexity: on 16 satellites it already demands $>200$~ms/slot (exceeding embedded spacecraft control budgets), degrades once $\tau_{\mathrm{ATP}}$ exceeds its window ($W \Delta t$), and becomes computationally intractable at $S \ge 64$ satellites.
+
+To bridge the gap between non-causal/slow optimization and ATP-blind heuristics, we develop an \textbf{ATP-aware Causal Graph Reinforcement Learning} framework (\texttt{leo\_graph\_rl} v0.4.0). Instead of relying on hand-crafted switching penalties or snapshot surrogate rewards, we train a policy directly on the exact physical discrete-time ATP transition and routing Linear Program (LP), allowing the value function $V(o_t)$ to amortize acquisition latency over an infinite discounted horizon. Our main contributions are summarized as follows:
+
+\begin{enumerate}
+  \item \textbf{Causal Physical Formulation \& Scale-Free MDP:} We formalize dynamic LISL scheduling as a two-layer satellite--terminal graph MDP enforcing strict causal ATP countdowns, fixed-path MCF LP rate allocation via HiGHS~\cite{huangfu2018}, and congestion awareness through exact LP shadow prices and projected candidate dual potentials, with all features normalized by fixed physical scales (\texttt{OBS\_VERSION=3}) to enable zero-shot constellation scaling.
+  \item \textbf{Edge-Updating Decoupled Graph Actor-Critic \& Set-Aware Training:} We propose a decoupled \texttt{GraphActorCritic} with 3-layer node-and-edge message passing, intra-satellite terminal pooling, and an autoregressive conflict-masked matching decoder. To stabilize training across varying constellation sizes and sparse orbital traces, we introduce sequence-length-normalized PPO ratios/entropies, truncation-aware Generalized Advantage Estimation (GAE), and an \emph{Order-Invariant Set-Aware Behavioral Cloning (Set-BC)} warm-start that eliminates artificial ordering bias over undirected edge matchings.
+  \item \textbf{Unified Benchmark Suite \& Multi-Seed Empirical Validation:} We implement a unified testbed evaluating 8 deterministic and optimization baselines---including a faithful port of \texttt{DuJo}~\cite{gu2026dujo}, \texttt{Myopic/Rolling/Clairvoyant MILP}, a new \texttt{Lookahead Persistence} heuristic, and an \texttt{Exact DP Oracle}---under identical physical ATP/LP dynamics. Across 5 random seeds, \texttt{Graph PPO} achieves $9965.4 \pm 435.5$~Gbit on \texttt{dynamic\_mesh} ($+52.1\%$ over DuJo, $+11.8\%$ over Lookahead Persistence), scales zero-shot from $16$ to $128$ satellites in $17.16$~ms/slot, reaches $89.7\%$ of the Exact DP Oracle, and beats all heuristics on a 24-satellite SGP4 Starlink FSO Gaussian benchmark.
+\end{enumerate}
+
+\section{Related Work}
+
+\textbf{Optical LEO Topology Control \& Matching:} Dynamic topology reconfiguration in mega-constellations must jointly balance link geometry, terminal degree limits, and traffic matrices~\cite{handley2018,bhattacherjee2019}. Classical graph matching relies on Edmonds' blossom algorithm~\cite{edmonds1965} to maximize instantaneous sum capacity, ignoring multi-hop routing bottlenecks and ATP setup times. Recently, Gu et al.~\cite{gu2026dujo} proposed DuJo, decomposing joint LISL matching and MCF routing via subgradient Lagrangian relaxation across candidate satellite pairs. While effective under zero setup delay ($\tau_{\mathrm{ATP}}=0$), we show both analytically and empirically that snapshot Lagrangian optimization suffers severe ATP thrashing once $\tau_{\mathrm{ATP}} \ge 10$~s.
+
+\textbf{MILP \& Receding-Horizon Optimization:} Joint LCT matching and MCF routing over finite horizons can be formulated as an exact MILP solved by modern simplex/branch-and-cut engines such as HiGHS~\cite{huangfu2018}. While receding-horizon MILP serves as a strong causal reference at small scales ($S \le 32$), its decision time grows steeply with satellite count and its performance collapses when the ATP delay exceeds its lookahead horizon ($d_e \ge W$).
+
+\textbf{Graph Neural Networks \& Deep RL for Combinatorial Control:} Message-passing GNNs~\cite{kipf2017,battaglia2018} provide permutation equivariance and natural generalization across varying graph sizes, while LayerScale~\cite{touvron2021} and residual normalization stabilize deeper message-passing stacks. Coupled with PPO and GAE~\cite{schulman2016,schulman2017}, autoregressive pointer/edge-selection policies have emerged for combinatorial matching. Following rigorous RL evaluation standards~\cite{agarwal2021}, we report multi-seed means, standard deviations, interquartile means (IQM), and trace-clustered 95\% bootstrap confidence intervals across all ablations and sweeps.
+
+\section{System Model and Problem Formulation}
+
+\subsection{Two-Layer Satellite--Terminal Graph and Channel Model}
+We model a constellation over discrete time slots $t \in \{0, 1, \dots, T-1\}$ of duration $\Delta t$ (default $\Delta t = 10$~s) as a two-layer graph $(\mathcal{S}, \mathcal{V}, \mathcal{E})$:
+\begin{itemize}
+  \item \textbf{Satellite Layer $\mathcal{S}$:} $|\mathcal{S}| = S$ satellites. At slot $t$, satellite $i \in \mathcal{S}$ has ground-station feeder gateway capacity $G_{i,t} \ge 0$ and user traffic demand $D_{i,t} \ge 0$ (Gbps).
+  \item \textbf{Terminal Layer $\mathcal{V}$:} $|\mathcal{V}| = N$ physical LCTs ($N_{\mathrm{LCT}}=2$ or $4$ per satellite), partitioned across satellites via assignment $\sigma: \mathcal{V} \to \mathcal{S}$.
+  \item \textbf{Physical Candidate Links $\mathcal{E}$:} Undirected LCT pairs $e = \{u,v\} \subset \mathcal{V}$ between distinct satellites ($\sigma(u) \neq \sigma(v)$). At slot $t$, geometric/attenuation visibility is binary $v_{e,t} \in \{0,1\}$, and instantaneous link capacity is $C_{e,t} \ge 0$ ($v_{e,t}=0 \implies C_{e,t}=0$).
+\end{itemize}
+
+For realistic orbital evaluation (\texttt{starlink\_tle}), satellite trajectories are propagated via SGP4 from Two-Line Element (TLE) catalogs, and $C_{e,t}$ follows the relaxed Gaussian-beam FSO lower bound with pointing jitter~\cite{gu2026dujo}:
+\begin{align}
+  w_0 &= \frac{\lambda_0}{\pi (\theta_{\mathrm{div}}/2)}, \quad z_R = \frac{\pi w_0^2}{\lambda_0}, \\
+  w(z) &= w_0 \sqrt{1 + (z/z_R)^2}, \\
+  I(z) &= \frac{2 P_t}{\pi w_0^2}\left(\frac{w_0}{w(z)}\right)^2 \exp\!\left(-\frac{2 (\theta_{\max} z)^2}{w(z)^2}\right), \\
+  \mathrm{SNR}(z) &= \frac{\left(I(z)\, A_r\, \eta\right)^2}{2\pi e\, i_n^2}, \\
+  C_{\mathrm{FSO}}(z) &= (1-\epsilon_0)\frac{B}{2}\log_2\!\left(1 + \mathrm{SNR}(z)\right),
+\end{align}
+where $z$ is slant range, $\theta_{\max} = \sigma_j \sqrt{-2\ln \epsilon_0}$, and defaults match~\cite{gu2026dujo} ($\lambda_0=1.55\,\mu\text{m}$, $\theta_{\mathrm{div}}=100\,\mu\text{rad}$, $P_t=20$~W, $B=1$~GHz, $\eta=0.5$~A/W, $A_r=10^{-2}\,\text{m}^2$, $i_n=3\times 10^{-7}$~A, $\sigma_j=10\,\mu\text{rad}$, $\epsilon_0=10^{-3}$), yielding $4.76$~Gbps at $500$~km down to $0.19$~Gbps at $3500$~km. Geographic traffic demand $D_{i,t}$ is modulated by sub-satellite proximity to 6 global population hubs (\texttt{geo\_hotspot}).
+
+\subsection{Feasible Matching and Causal Discrete ATP State Machine}
+At each slot $t$, the scheduler outputs a binary link reservation vector $\mathbf{c}_t \in \{0,1\}^{|\mathcal{E}|}$ satisfying link visibility and exclusive per-LCT port limits:
+\begin{align}
+  c_{e,t} &\in \{0, 1\}, \quad c_{e,t} \le v_{e,t} \qquad \forall e \in \mathcal{E}, \label{eq:vis_const}\\
+  \sum_{e \in \delta(u)} c_{e,t} &\le 1 \qquad \forall u \in \mathcal{V}, \label{eq:port_const}
+\end{align}
+where $\delta(u) = \{e \in \mathcal{E} : u \in e\}$ denotes all candidate links incident to terminal $u$.
+
+Each link has discrete ATP delay $d_e = \lceil \tau_{\mathrm{ATP}} / \Delta t \rceil \in \mathbb{Z}_{\ge 0}$. The causal ATP state tracks previous reservation $c_{e,t-1} \in \{0,1\}$ and consecutive lock age $h_{e,t} \in \{0,\dots,d_e\}$ (initialized at $c_{e,-1}=0, h_{e,0}=0$). Upon applying $\mathbf{c}_t$, the acquisition-start indicator $b_{e,t}$, payload-readiness indicator $a_{e,t}$, and next age $h_{e,t+1}$ evolve strictly as:
+\begin{align}
+  b_{e,t} &= c_{e,t}\,(1 - c_{e,t-1}), \label{eq:atp_start}\\
+  a_{e,t} &= c_{e,t}\,\mathbb{I}[h_{e,t} \ge d_e], \label{eq:atp_ready}\\
+  h_{e,t+1} &= c_{e,t}\,\min\!\left(d_e,\ h_{e,t} + 1\right). \label{eq:atp_age}
+\end{align}
+Notice that $a_{e,t} \le c_{e,t}$ and $b_{e,t} \le c_{e,t}$: any link interrupted by either deliberate de-selection or visibility outage ($c_{e,t}=0$) resets $h_{e,t+1}=0$ and must pay the full $d_e$-slot acquisition penalty upon re-selection. Unready selected links ($c_{e,t}=1, a_{e,t}=0$) consume both incident LCTs without transferring data.
+
+\subsection{Fixed-Path Multi-Commodity Rate Allocation LP and Dual Signals}
+Given ready links $\mathbf{a}_t$, the bidirectional satellite-layer arc capacity between satellites $i, j \in \mathcal{S}$ ($i \neq j$) is
+\begin{equation}
+  \bar{C}_{ij,t} = \sum_{e=\{u,v\} \in \mathcal{E}: \{\sigma(u),\sigma(v)\}=\{i,j\}} a_{e,t}\, C_{e,t}.
+\end{equation}
+Let $\mathcal{G}_t^{\mathrm{ready}}$ be the active satellite graph with arc costs $w_{ij,t} = 1/\bar{C}_{ij,t}$ when $\bar{C}_{ij,t} > 0$. For every active commodity $(s,d) \in \mathcal{K}_t$ with $G_{s,t} > 0$, $D_{d,t} > 0$, $s \neq d$ connected in $\mathcal{G}_t^{\mathrm{ready}}$, Dijkstra computes a deterministic minimum-cost path $P_{sd,t}$. All policies are evaluated by the exact HiGHS LP solving optimal flow rates $q = \{q_{sd}\}_{(s,d)\in\mathcal{K}_t}$:
+\begin{align}
+  \max_{q \ge 0} \quad & Y_t = \sum_{(s,d) \in \mathcal{K}_t} q_{sd} \label{eq:lp_obj}\\
+  \text{s.t.} \quad & \sum_{(s,d) : (i,j) \in P_{sd,t}} q_{sd} \le \bar{C}_{ij,t} \quad (\mu_{ij,t}) \quad \forall (i,j), \label{eq:lp_cap}\\
+  & \sum_{d: (s,d)\in\mathcal{K}_t} q_{sd} \le G_{s,t} \ \forall s, \quad
+    \sum_{s: (s,d)\in\mathcal{K}_t} q_{sd} \le D_{d,t} \ \forall d. \label{eq:lp_sd}
+\end{align}
+From optimal HiGHS duals $\mu_{ij,t} \le 0$ (for minimizing $-Y_t$), we extract two congestion feedback signals for slot $t+1$:
+\begin{enumerate}
+  \item \textbf{Active Congestion Shadow Price} (for ready links $a_{e,t}=1$ connecting satellites $i=\sigma(u), j=\sigma(v)$):
+  \begin{equation}
+    \lambda_{e,t} = \max\!\left(-\mu_{ij,t},\ -\mu_{ji,t},\ 0\right) \in [0, 1].
+  \end{equation}
+  \item \textbf{Projected Candidate Dual Potential} (for unready links $a_{e,t}=0$, capturing bypass or bridging value):
+  \begin{equation}
+    \psi_{e,t} = \begin{cases}
+      \min\!\big(1, \sum_{a \in P_{\mathrm{SP}}(i,j)} \lambda_{a,t}\big), & \text{same comp.}, \\
+      1.0, & G^{\mathrm{res}}, D^{\mathrm{unmet}}>0, \\
+      0.0, & \text{otherwise},
+    \end{cases}
+  \end{equation}
+  where $G^{\mathrm{res}}$ and $D^{\mathrm{unmet}}$ denote remaining gateway supply and unsatisfied user demand per connected component.
+\end{enumerate}
+
+\subsection{MDP Formulation and Scale-Free Observation Space}
+We model dynamic LISL scheduling as a finite-horizon Markov Decision Process $(\mathcal{O}, \mathcal{A}, \mathcal{P}, r, \gamma)$ with objective $\max_{\pi} \mathbb{E}_{\pi}[\sum_{t=0}^{T-1} \gamma^t r_t]$. At slot $t$, the scalar reward is
+\begin{equation}
+  r_t = \frac{\Delta t\, Y_t}{\Delta t\, B_0} - \alpha_{\mathrm{setup}} \sum_{e \in \mathcal{E}} b_{e,t} - \alpha_{\mathrm{unmet}} \left(1 - \frac{Y_t}{\sum_{i \in \mathcal{S}} D_{i,t}}\right),
+\end{equation}
+with fixed reference rate $B_0$ ($20$~Gbps in \texttt{dynamic\_mesh}, $10$~Gbps in \texttt{starlink\_tle}) and physical penalties $\alpha_{\mathrm{setup}}=\alpha_{\mathrm{unmet}}=0$ in standard causal mode (so throughput is shaped strictly by physical ATP delays without arbitrary surrogate penalties). At episode end ($t=T$), time-limit truncation preserves the final slot geometry so the Critic can bootstrap $V(o_T)$ consistently.
+
+To allow a single policy trained at $S=16$ to transfer zero-shot to $S=128$, observation schema \texttt{OBS\_VERSION=3} normalizes all throughput quantities by a constant training constant \texttt{rate\_scale\_gbps} ($R_0$) and builds strictly intensive node, edge, and global features:
+\begin{itemize}
+  \item \textbf{Node features} $x_{u,t} \in \mathbb{R}^5$: $[G_{\sigma(u),t}/R_0,\ D_{\sigma(u),t}/R_0,\ \text{port\_id}_u \in [-1,1],\ \deg^{\mathrm{vis}}_u/4,\ \mathbb{I}[G_{\sigma(u),t}>0]]$.
+  \item \textbf{Edge features} $x_{e,t} \in \mathbb{R}^{11}$: $[v_{e,t},\ C_{e,t}/R_0,\ h_{e,t}/(d_e+1),\ c_{e,t-1},\ d_e/5,\ \lambda_{e,t-1},\ a_{e,t-1},\ \bar{v}_{e,t:t+W_p},\ \mathbb{I}[h_{e,t}\ge d_e],\ \psi_{e,t-1},\ \ell^{\mathrm{LP}}_{e,t-1}/R_0]$, where $\bar{v}_{e,t:t+W_p}$ is the lookahead geometric visibility fraction over $W_p=12$ slots and $\ell^{\mathrm{LP}}_{e,t-1}$ is the prior slot LP arc load.
+  \item \textbf{Global features} $g_t \in \mathbb{R}^5$: $[t/T,\ \bar{G}_t/R_0,\ \bar{D}_t/R_0,\ \min(\rho_{\mathrm{load},t},10)/10,\ \bar{v}_t]$.
+  \item \textbf{Structural indices:} undirected endpoint tensor $\mathcal{E}$ (\texttt{edge\_index}), satellite map $\sigma$ (\texttt{terminal\_satellite}), and feasibility mask $v_{\cdot,t}$ (\texttt{action\_mask}).
+\end{itemize}
+
+\section{Proposed Method: Edge-Updating Graph Actor-Critic}
+
+\subsection{Decoupled Edge-Updating Graph Encoder}
+Prior work often shares graph encoders between Actor and Critic, causing policy gradient updates and value regression losses to interfere, and keeps initial edge embeddings frozen across message-passing layers. In \texttt{v0.4.0}, \texttt{GraphActorCritic} employs strictly \emph{disjoint} Actor parameters $\theta_\pi$ ($L=3$ graph layers) and Critic parameters $\theta_V$ ($1$ graph layer) over raw observations $(X_t, E_t, g_t)$.
+
+First, input MLPs project raw features into $H$-dimensional space ($H=64$):
+\begin{equation}
+  h_u^{(0)} = \SiLU(W_n x_{u,t} + b_n), \qquad e_{uv}^{(0)} = \SiLU(W_e x_{uv,t} + b_e).
+\end{equation}
+Each \texttt{\_GraphLayer} $l \in \{0,\dots,L-1\}$ executes masked bidirectional ISL message passing combined with intra-satellite LCT pooling and a residual \textbf{edge-state update}:
+\begin{align}
+  \tilde{h}_u^{(l)} &= \LN(h_u^{(l)}), \\
+  m_{uv}^{(l)} &= v_{uv,t}\cdot \MLP_{\mathrm{msg}}\!\left(\left[\tilde{h}_u^{(l)}+\tilde{h}_v^{(l)},\ |\tilde{h}_u^{(l)}-\tilde{h}_v^{(l)}|,\ e_{uv}^{(l)}\right]\right), \\
+  \bar{m}_u^{\mathrm{ISL}} &= \frac{\sum_{v \in \mathcal{N}(u)} m_{uv}^{(l)}}{\max\!\left(1,\ \sum_{v \in \mathcal{N}(u)} v_{uv,t}\right)}, \\
+  \bar{m}_u^{\mathrm{sat}} &= \frac{1}{|\mathcal{V}_{\sigma(u)}|}\sum_{v:\sigma(v)=\sigma(u)} \tilde{h}_v^{(l)}, \\
+  h_u^{(l+1)} &= h_u^{(l)} + \gamma_n^{(l)}\, \MLP_{\mathrm{upd}}\!\left(\left[\tilde{h}_u^{(l)},\ \bar{m}_u^{\mathrm{ISL}},\ \bar{m}_u^{\mathrm{sat}}\right]\right), \\
+  \hat{h}_u^{(l+1)} &= \LN(h_u^{(l+1)}), \\
+  e_{uv}^{(l+1)} &= e_{uv}^{(l)} + \gamma_e^{(l)} v_{uv,t} \MLP_{\mathrm{edge}}\!\Big(\big[\hat{h}_u^{(l+1)}\!+\!\hat{h}_v^{(l+1)}, \nonumber\\
+  &\qquad\qquad |\hat{h}_u^{(l+1)}\!-\!\hat{h}_v^{(l+1)}|,\ \LN(e_{uv}^{(l)})\big]\Big), \label{eq:edge_upd}
+\end{align}
+where learnable LayerScale gates~\cite{touvron2021} $\gamma_n^{(l)}, \gamma_e^{(l)}$ are initialized to $0.2$, and invisible links ($v_{uv,t}=0$) never leak into node or edge embeddings.
+
+The scale-invariant global context and value estimate are pooled as:
+\begin{align}
+  c_t &= \left[\frac{1}{N}\sum_{u \in \mathcal{V}} h_u^{(L)},\ \frac{1}{|\mathcal{E}|}\sum_{e \in \mathcal{E}} e_e^{(L)},\ g_t\right] \in \mathbb{R}^{2H+5}, \\
+  V_{\theta_V}(o_t) &= \MLP_V(c_t^V),
+\end{align}
+where $c_t^V$ is produced by the dedicated Critic encoder. Notice that \texttt{evaluate\_batch} packs arbitrary-sized minibatches into one disjoint-union graph, enabling vectorized GPU/CPU scoring.
+
+\subsection{Autoregressive Conflict-Masked Matching Decoder}
+Selecting a feasible matching $\mathbf{c}_t$ in one parallel threshold pass cannot prevent port conflicts~\eqref{eq:port_const} or model dependencies among chosen links. We decompose matching construction into an ordered sequential pick $\mathbf{e}_t = (e_0, \dots, e_{K-1}, \mathrm{STOP})$ terminating upon selecting $\mathrm{STOP}$. For every candidate edge $e=\{u,v\}$, we compute permutation-symmetric hidden, base-score, query, and key vectors:
+\begin{align}
+  z_e &= \SiLU\!\left(W_z\left[h_u^{(L)}+h_v^{(L)},\ |h_u^{(L)}-h_v^{(L)}|,\ e_{uv}^{(L)},\ c_t\right]\right), \\
+  b_e &= w_b^\top z_e, \qquad q_e = W_q z_e, \qquad k_e = W_k z_e.
+\end{align}
+At decoding step $k \ge 0$, let $\mathcal{U}_k = \bigcup_{j=0}^{k-1} e_j$ denote already occupied LCTs and $\mathcal{A}_k = \{e=\{u,v\} \in \mathcal{E} : v_{e,t}=1,\ u \notin \mathcal{U}_k,\ v \notin \mathcal{U}_k\}$ the remaining valid edges. The autoregressive running matching summary is:
+\begin{equation}
+  S_k = \frac{1}{\max(1, \lfloor N/2 \rfloor)} \sum_{j=0}^{k-1} k_{e_j}, \qquad S_0 = \mathbf{0}.
+\end{equation}
+Step-$k$ logits over $\mathcal{E} \cup \{\mathrm{STOP}\}$ are then:
+\begin{align}
+  \ell_{k,e} &= \begin{cases}
+    b_e + \dfrac{q_e^\top S_k}{\sqrt{H}}, & e \in \mathcal{A}_k, \\
+    -\infty, & e \notin \mathcal{A}_k,
+  \end{cases} \\
+  \ell_{k,\mathrm{STOP}} &= \begin{cases}
+    -\infty, & \text{if } \mathrm{f\_max} \land \mathcal{A}_k \neq \emptyset, \\
+    \MLP_{\mathrm{stop}}\!\left(\left[c_t, S_k, \tfrac{k}{\lfloor N/2 \rfloor}\right]\right), & \text{otherwise,}
+  \end{cases}
+\end{align}
+Because physical ATP mode has zero per-link holding fee ($\alpha_{\mathrm{setup}}=0$), leaving two visible idle terminals unconnected is strictly dominated; enabling \texttt{force\_maximal=True} guarantees non-maximal rate $0\%$. Orthogonal small-gain initialization ($\mathrm{gain}=0.01$ on $w_b, \MLP_{\mathrm{stop}}$; $0.1$ on $W_q, W_k$, $\MLP_{\mathrm{upd}}$, $\MLP_{\mathrm{edge}}$) prevents initial logit saturation ($D_{\mathrm{KL}} \approx 2.5\times 10^{-7}$ at update 1). The joint sequence log-probability and entropy are:
+\begin{align}
+  \log \pi_{\theta_\pi}(\mathbf{e}_t \mid o_t) &= \sum_{k=0}^{|\mathbf{e}_t|-1} \log \pi_{\theta_\pi}(e_k \mid o_t, S_k), \\
+  \mathcal{H}(\pi_{\theta_\pi} \mid o_t) &= \sum_{k=0}^{|\mathbf{e}_t|-1} H\!\left(\pi_{\theta_\pi}(\cdot \mid o_t, S_k)\right).
+\end{align}
+
+\subsection{Length-Normalized PPO and Truncation-Aware GAE}
+For a rollout trajectory ending at horizon $T$, finite-window truncation sets $V_{\mathrm{next}} = V(o_T)$ when \texttt{truncated=True} and $0$ only upon true terminal states, giving GAE~\cite{schulman2016}:
+\begin{equation}
+  \delta_t = r_t + \gamma V_{\mathrm{next}} - V(o_t), \qquad
+  \hat{A}_t = \delta_t + \gamma \lambda_{\mathrm{GAE}}(1 - d_t^{\mathrm{cut}})\hat{A}_{t+1},
+\end{equation}
+with $\gamma = 0.99$, $\lambda_{\mathrm{GAE}} = 0.95$, and minibatch-standardized $\hat{A}_t$.
+
+Critically, because the sequence length $|\mathbf{e}_t|$ scales linearly with constellation size $S$, summing raw step log-ratios causes $\exp(\log\pi_\theta - \log\pi_{\theta_{\mathrm{old}}})$ to explode or collapse as $S: 16 \to 128$. We normalize both the log-ratio and policy entropy by the number of stochastic picks $L_t = \max(1, |\mathbf{e}_t| - \mathbb{I}[\mathrm{force\_maximal}])$:
+\begin{align}
+  \Delta \ell_t &= \frac{\log \pi_{\theta_\pi}(\mathbf{e}_t \mid o_t) - \log \pi_{\theta_{\mathrm{old}}}(\mathbf{e}_t \mid o_t)}{L_t}, \\
+  \rho_t &= \exp\!\left(\clamp(\Delta \ell_t, -10, 10)\right).
+\end{align}
+We minimize the clipped PPO objective~\cite{schulman2017} with clipped value loss and independent gradient clipping ($\|\nabla_{\theta_\pi}\|_2, \|\nabla_{\theta_V}\|_2 \le 0.5$):
+\begin{align}
+  \mathcal{L}^{\mathrm{CLIP}}(\theta_\pi) &= -\mathbb{E}_t\!\left[\min\!\left(\rho_t \hat{A}_t,\ \clip(\rho_t, 1\!-\!\epsilon, 1\!+\!\epsilon)\hat{A}_t\right)\right] \nonumber\\
+  &\quad - c_{\mathrm{ent}}\,\mathbb{E}_t\!\left[\frac{\mathcal{H}(\pi_{\theta_\pi} \mid o_t)}{L_t}\right], \\
+  \mathcal{L}^{V}(\theta_V) &= \frac{1}{2}\mathbb{E}_t\!\left[\max\!\left((V_{\theta_V}(o_t)\!-\!\hat{R}_t)^2,\ (V_{\mathrm{clip},t}\!-\!\hat{R}_t)^2\right)\right],
+\end{align}
+where $V_{\mathrm{clip},t} = V_{\mathrm{old},t} + \clamp(V_{\theta_V}(o_t)-V_{\mathrm{old},t}, -\epsilon, \epsilon)$, $\hat{R}_t = \hat{A}_t + V_{\mathrm{old},t}$, and updates stop early if approximate KL $\mathbb{E}_t[(\rho_t - 1) - \Delta\ell_t] > \delta_{\mathrm{target}}$.
+
+\subsection{Order-Invariant Set-Aware Causal Behavioral Cloning}
+When training on scarce real orbital traces (e.g., 16 TLE windows in \texttt{starlink\_tle}), pure RL suffers high sample variance. Conversely, standard Behavioral Cloning (BC) using a fixed arbitrary ordering of a teacher matching $\mathcal{M}_t^*$ forces the autoregressive decoder to memorize a single artificial tie-break order. In \texttt{v0.4.0}, we introduce \textbf{Set-Aware Causal BC}: at every epoch, a random valid permutation $\pi = (e_0, \dots, e_{K-1}) \sim \mathrm{Perm}(\mathcal{M}_t^*)$ is drawn to generate autoregressive contexts $S_k(\pi_{<k})$, and we optimize the exact set log-likelihood of choosing \emph{any} remaining unpicked teacher edge $\mathcal{M}_{\ge k}^* = \{e_k, \dots, e_{K-1}\}$:
+\begin{multline}
+  \mathcal{L}_{\mathrm{Set\text{-}BC}}(\theta_\pi) = -\mathbb{E}_{(o_t, \mathcal{M}_t^*),\,\pi}\!\Bigg[\frac{1}{|\mathcal{M}_t^*|} \\
+  \times \sum_{k=0}^{|\mathcal{M}_t^*|-1} \log \sum_{e \in \mathcal{M}_{\ge k}^*} \pi_{\theta_\pi}\!\left(e \mid o_t, S_k(\pi_{<k})\right)\Bigg].
+\end{multline}
+Actor warm-start is paired with Critic Monte Carlo return regression $\frac{1}{2}(V_{\theta_V}(o_t) - G_t)^2$ over the same teacher trajectories before PPO fine-tuning. Algorithm~\ref{alg:train} summarizes the end-to-end procedure.
+
+\begin{algorithm}[t]
+\caption{Edge-Updating Graph PPO with Set-Aware BC}
+\label{alg:train}
+\begin{algorithmic}[1]
+\REQUIRE Config, training traces, optional teacher $\pi_{\mathrm{teach}}$, BC epochs $E_{\mathrm{BC}}$
+\STATE Initialize decoupled actor $\theta_\pi$ and critic $\theta_V$ with orthogonal gains
+\IF{$E_{\mathrm{BC}} > 0$}
+  \STATE Roll out $\pi_{\mathrm{teach}}$ on causal ATP env; compute returns $G_t$
+  \STATE Warm-start $\theta_\pi$ for $E_{\mathrm{BC}}$ epochs minimizing $\mathcal{L}_{\mathrm{Set\text{-}BC}}$ with random per-epoch edge permutations; warm-start $\theta_V$ on $(G_t - V)^2$
+\ENDIF
+\FOR{$u = 1, \dots, U_{\max}$}
+  \STATE Anneal learning rate linearly to $0.1\,\mathrm{lr}_0$
+  \STATE Collect $B_{\mathrm{ep}}$ trajectories sampling $\mathbf{e}_t \sim \pi_{\theta_\pi}(\cdot \mid o_t)$ sequentially
+  \STATE Compute truncation-aware GAE advantages $\hat{A}_t$ and returns $\hat{R}_t$
+  \FOR{$e = 1, \dots, E_{\mathrm{PPO}}$ and minibatches}
+    \STATE Pack minibatch graphs into disjoint union; compute normalized $\Delta\ell_t, \rho_t$
+    \STATE Update $\theta_\pi, \theta_V$ via separate gradient clipping ($\le 0.5$); break if $\widehat{D}_{\mathrm{KL}} > \delta_{\mathrm{target}}$
+  \ENDFOR
+  \STATE Periodically evaluate on held-out validation traces; save best checkpoint
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Time Complexity}
+Per scheduling slot, $L$ message-passing layers operate over $N=O(S)$ terminals and $|\mathcal{E}|=O(S)$ candidate links in $O(L|\mathcal{E}|H^2)$. Autoregressive decoding requires $K \le N/2$ lightweight dot-product passes ($O(K|\mathcal{E}|H)$), yielding overall $O(S)$ linear complexity in constellation size---verified empirically at $<18$~ms/slot even at $S=128$ satellites.
+
+\section{Experimental Setup, Baselines, and Metrics}
+
+\subsection{Simulation Scenarios}
+We evaluate all solvers on two physically grounded suites sharing identical causal ATP transitions~\eqref{eq:atp_start}--\eqref{eq:atp_age} and HiGHS routing LP~\eqref{eq:lp_obj}--\eqref{eq:lp_sd}:
+\begin{enumerate}
+  \item \textbf{\texttt{dynamic\_mesh} ($S \in \{16, 32, 64, 128\}$, $T=60$, $\Delta t=10$~s, $\tau_{\mathrm{ATP}}=20$~s):} Two orbital planes ($p = \lfloor S/2 \rfloor$) with 2 LCTs per satellite and 3 link classes competing for the same ports: intra-plane ring links (50\% experiencing periodic 14/20-slot visibility, $6$--$9.5$~Gbps), inter-plane links (11/16-slot visibility, $9$--$14$~Gbps), and skip-2 chords (10/18-slot visibility, $10$--$15$~Gbps). Gateways sit at $\{0,p\}$ ($22\pm 2$~Gbps), while a 3-satellite demand hotspot ($+6.5$~Gbps) shifts by $+3 \bmod S$ every 15 slots. Training/validation/testing use strictly disjoint seed ranges ($2026+$/$40000+$/$50000+$).
+  \item \textbf{\texttt{starlink\_tle} ($S=24$, $T=60$, $\Delta t=10$~s, $\tau_{\mathrm{ATP}}=20$~s):} Real 24-satellite 2-plane subset filtered from a Starlink TLE catalog propagated via SGP4 (\texttt{intra\_inter\_split} mounts, top-degree gateways, range $\le 3500$~km) using Gaussian FSO capacities and \texttt{geo\_hotspot} demand, split across a 24h cycle into non-overlapping interleaved 10-min windows (\texttt{train=16, val=6, test=10}).
+\end{enumerate}
+
+\subsection{Benchmarks and Baselines}
+We compare \texttt{Graph PPO} against 9 baselines spanning heuristics, Lagrangian duality, exact MILP, and dynamic programming:
+\begin{itemize}
+  \item \textbf{\texttt{Greedy} \& \texttt{Exact MWM}~\cite{edmonds1965}:} Sort or solve maximum-weight matching by instantaneous capacity $C_{e,t}$ ignoring ATP state.
+  \item \textbf{\texttt{Persistence}:} Prioritizes held links $c_{e,t-1}=1$ that remain visible before filling remaining ports greedily by $C_{e,t}$.
+  \item \textbf{\texttt{Lookahead Persistence} (new baseline):} Computes exact consecutive remaining visibility $L_{e,t}^{\mathrm{vis}}$ inside the $W_p$-slot preview, remaining ATP delay $d_e^{\mathrm{rem}} = \mathbb{I}[c_{e,t-1}=1]\max(0, d_e - h_{e,t}) + \mathbb{I}[c_{e,t-1}=0]d_e$, usable slots $u_{e,t} = \max(0, L_{e,t}^{\mathrm{vis}} - d_e^{\mathrm{rem}})$, preserves held links only if $u_{e,t} \ge 1$, and scores candidates by $C_{e,t} u_{e,t} / (1 + d_e^{\mathrm{rem}})$.
+  \item \textbf{\texttt{Dual Greedy}:} Scores links via $C_{e,t}(1 + s_{e,t})(0.5 + 0.5\bar{v}_{e,t:t+W_p})/(1+d_e^{\mathrm{rem}})$ where $s_{e,t} = \lambda_{e,t-1}$ if ready else $\psi_{e,t-1}$, holding unready or load-bearing links.
+  \item \textbf{\texttt{DuJo}~\cite{gu2026dujo}:} Faithful port of \texttt{leo-sat-flow} solving the single-slot Lagrangian dual $g(\lambda) = \sum_f (1 - c_f(\lambda)) r_f + \sum_{e \in M(\lambda)}(\lambda_{ij}+\lambda_{ji})C_{e,t}$ via 80 Polyak subgradient steps.
+  \item \textbf{\texttt{Myopic MILP}, \texttt{Rolling MILP}, \& \texttt{Clairvoyant MILP}:} Joint LCT matching + source-based MCF MILP in HiGHS~\cite{huangfu2018}. \texttt{Myopic} solves $W=1$ without ATP ($d_e=0$); \texttt{Rolling} solves $W=4$ slots enforcing causal ATP readiness $a_{e,\tau} = 0$ if $\tau < d_e - h_e$ and $a_{e,\tau} \le c_{e,l}$ for $l \in [\max(0,\tau-d_e), \tau]$ while holding current observed traffic constant (\emph{zero future traffic leakage}); \texttt{Clairvoyant} supplies true future traffic in $[t, t+W)$ as an offline reference.
+  \item \textbf{\texttt{Exact DP Oracle}:} Exact backward dynamic programming upper bound over all valid matchings on tractable $S=6, T=5$ topologies.
+\end{itemize}
+
+\subsection{Evaluation Metrics and Hyperparameters}
+We report total delivered data (\texttt{delivered\_gbit} $= \sum_t \Delta t Y_t$), ATP acquisition starts ($\sum_{t,e} b_{e,t}$), wasted unready occupancy ratio $\rho_{\mathrm{ATP}} = \frac{\sum_{t,e} c_{e,t}(1-a_{e,t})}{\max(1, \sum_{t,e} c_{e,t})}$, Jain's fairness index across target demand ratios $x_i = \text{served}_i / \text{demand}_i$, and decoupled per-slot decision vs.\ routing LP wall-clock times (ms/slot, measured uncontested single-threaded). All RL results use 5 independent training seeds (\texttt{2026--2030}) with trace-clustered 95\% percentile bootstrap confidence intervals~\cite{agarwal2021}. Table~\ref{tab:hyperparams} lists all training hyperparameters.
+
+\begin{table}[t]
+\centering
+\caption{Hyperparameters for \texttt{dynamic\_mesh} and \texttt{starlink\_tle}}
+\label{tab:hyperparams}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Parameter} & \textbf{\texttt{dynamic\_mesh}} & \textbf{\texttt{starlink\_tle}} \\
+\midrule
+GNN layers ($L$) / hidden dim ($H$) & 3 / 64 & 3 / 64 \\
+Lookahead window $W_p$ / \texttt{rate\_scale} & 12 slots / 20 Gbps & 12 slots / 12 Gbps \\
+PPO updates / episodes per update & 150 / 4 & 80 / 8 \\
+Learning rate $\mathrm{lr}_0$ (linear $\to 0.1\mathrm{lr}_0$) & $5\times 10^{-4}$ & $2.5\times 10^{-4}$ \\
+GAE $(\gamma, \lambda_{\mathrm{GAE}})$ / PPO clip $\epsilon$ & $(0.99, 0.95)$ / $0.2$ & $(0.99, 0.95)$ / $0.2$ \\
+Target KL $\delta_{\mathrm{target}}$ / entropy $c_{\mathrm{ent}}$ & $0.03$ / $0.002$ & $0.02$ / $0.002$ \\
+Set-BC epochs ($E_{\mathrm{BC}}$) / teacher & 0 / -- & 15 / \texttt{rolling\_milp} \\
+Training seeds & 5 (\texttt{2026--2030}) & 5 (\texttt{2026--2030}) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Experimental Results and Analysis}
+
+\subsection{Main Comparison on \texttt{dynamic\_mesh} ($S=16$, 5 Seeds)}
+Table~\ref{tab:main_mesh} and Fig.~\ref{fig:pareto} compare \texttt{Graph PPO (Full)} against all classical and optimization baselines across 10 held-out test traces. Snapshot-optimal solvers suffer severe ATP thrashing: \texttt{Exact MWM} drops to $3572.8$~Gbit ($\rho_{\mathrm{ATP}}=52.0\%$), \texttt{DuJo} triggers $336.7$ acquisition starts ($\rho_{\mathrm{ATP}}=63.7\%$, $6553.6$~Gbit, $140.49$~ms), and \texttt{Myopic MILP} incurs $51.4\%$ unready occupancy ($7756.1$~Gbit, $115.38$~ms). By contrast, \texttt{Graph PPO} achieves \textbf{9965.4 $\pm$ 435.5~Gbit}---exceeding \texttt{DuJo} by \textbf{+52.1\%}, \texttt{Persistence} by \textbf{+31.6\%}, \texttt{Dual Greedy} by \textbf{+19.3\%}, and our strong \texttt{Lookahead Persistence} heuristic ($8911.8$~Gbit) by \textbf{+11.8\%}---with the lowest cross-seed/trace variability, highest non-MILP Jain fairness ($0.823$), and only $14.0\%$ unready ATP overhead. Furthermore, \texttt{Graph PPO} runs in $7.11$~ms/slot under multi-worker benchmark load ($3.18$~ms uncontested in Table~\ref{tab:scaling}), achieving a $28.9\times$--$64.5\times$ decision speedup over causal \texttt{Rolling MILP} ($205.26$~ms).
+
+\begin{table*}[t]
+\centering
+\caption{Main Comparison on \texttt{dynamic\_mesh} ($S=16$ Satellites, $\tau_{\mathrm{ATP}}=20$~s, 10 Test Traces; RL over 5 Seeds)}
+\label{tab:main_mesh}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{Delivered (Gbit)} & \textbf{95\% Bootstrap CI} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Jain Fairness} & \textbf{Decision Time (ms/slot)} \\
+\midrule
+Greedy & 4460.2 $\pm$ 935.7 & [3929.5, 5011.7] & 156.8 & 37.2\% & 0.618 & 0.04 \\
+Exact MWM~\cite{edmonds1965} & 3572.8 $\pm$ 830.3 & [3102.5, 4085.9] & 269.1 & 52.0\% & 0.674 & 0.98 \\
+Persistence & 7572.1 $\pm$ 1151.9 & [6886.8, 8236.9] & 64.1 & 15.8\% & 0.666 & 0.04 \\
+Lookahead Persistence & 8911.8 $\pm$ 661.0 & [8533.1, 9308.8] & 42.7 & 10.7\% & 0.726 & 0.06 \\
+Dual Greedy & 8352.8 $\pm$ 1021.4 & [7732.7, 8931.0] & 75.8 & 18.9\% & 0.712 & 0.06 \\
+DuJo~\cite{gu2026dujo} & 6553.6 $\pm$ 1210.8 & [5840.0, 7248.6] & 336.7 & 63.7\% & 0.757 & 140.49 \\
+Myopic MILP (1-slot) & 7756.1 $\pm$ 951.4 & [7212.3, 8307.2] & 254.3 & 51.4\% & 0.837 & 115.38 \\
+\midrule
+\textbf{Graph PPO (Full, Ours)} & \textbf{9965.4 $\pm$ 435.5} & \textbf{[9550.3, 10375.3]} & \textbf{59.3} & \textbf{14.0\%} & \textbf{0.823} & \textbf{7.11} ($3.18^*$ uncont.) \\
+\midrule
+Rolling MILP (Causal, $W=4$) & 11812.2 $\pm$ 577.2 & [11463.1, 12129.6] & 135.8 & 32.0\% & 0.917 & 205.26 \\
+Clairvoyant MILP (Offline UB) & 11921.8 $\pm$ 571.0 & [11610.8, 12268.8] & 134.1 & 31.5\% & 0.932 & 206.44 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig2_pareto_throughput_latency.pdf}
+  \caption{Throughput vs.\ decision latency Pareto trade-off on \texttt{dynamic\_mesh} ($S=16$). \texttt{Graph PPO} dominates the real-time regime ($\sim 10^0$--$10^1$~ms), while \texttt{DuJo} and \texttt{MILP} exceed $10^2$~ms.}
+  \label{fig:pareto}
+\end{figure}
+
+\subsection{Ablation Study and Learning Dynamics}
+Table~\ref{tab:ablation} and Fig.~\ref{fig:learning} isolate every architectural design choice over 5 seeds:
+\begin{itemize}
+  \item \textbf{ATP State Visibility (\texttt{No ATP Obs}):} Removing ATP progress and previous-reservation inputs causes a $-913$~Gbit collapse ($9052.1 \pm 1052.1$), nearly doubling link acquisitions ($112.6$ vs.\ $59.3$) and unready occupancy ($24.2\%$).
+  \item \textbf{Graph Message Passing (\texttt{MLP PPO}):} Removing all GNN layers drops mean throughput by $-332$~Gbit ($9633.5 \pm 685.3$), reduces Jain fairness ($0.790$ vs.\ $0.823$), and increases cross-seed variance by $+57\%$.
+  \item \textbf{Autoregressive Context (\texttt{No AR}):} Disabling the chosen-link summary $S_k$ achieves comparable average throughput at $S=16$ ($9980.3$) given strong node/edge features, yet increases cross-seed standard deviation ($746.0$ vs.\ $435.5$) and lowers fairness ($0.795$ vs.\ $0.823$).
+  \item \textbf{LP Dual Feedback \& Delay Surrogate:} Disabling LP duals (\texttt{No Dual}) gives slightly higher mean at $S=16$ ($10035.8 \pm 171.8$) because 1-slot delayed prices introduce minor lag noise on small graphs, whereas duals become critical on sparse FSO orbits (Section~\ref{sec:starlink}). Training with an artificial delay surrogate penalty (\texttt{Delay Surr.}, $\alpha_{\mathrm{setup}}=0.05$) reaches $10076.9$ with higher switching ($74.7$ starts, $17.4\%$ unready) and requires tuning $\alpha_{\mathrm{setup}}$ per delay regime.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{5-Seed Ablation Study on \texttt{dynamic\_mesh} ($S=16$)}
+\label{tab:ablation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{RL Variant} & \textbf{Delivered (Gbit)} & \textbf{95\% CI} & \textbf{Starts / $\rho_{\mathrm{ATP}}$} & \textbf{Jain} \\
+\midrule
+\textbf{Graph PPO (Full)} & \textbf{9965.4 $\pm$ 435.5} & [9550.3, 10375.3] & 59.3 / 14.0\% & \textbf{0.823} \\
+MLP PPO (0 GNN) & 9633.5 $\pm$ 685.3 & [9143.4, 10106.4] & 44.7 / 10.7\% & 0.790 \\
+Graph PPO (No AR) & 9980.3 $\pm$ 746.0 & [9730.9, 10220.6] & 57.7 / 13.6\% & 0.795 \\
+Graph PPO (No Dual) & 10035.8 $\pm$ 171.8 & [9692.4, 10386.3] & 51.9 / 12.2\% & 0.809 \\
+Graph PPO (No ATP Obs) & 9052.1 $\pm$ 1052.1 & [8759.2, 9305.0] & 112.6 / 24.2\% & 0.772 \\
+Graph PPO (Delay Surr.) & 10076.9 $\pm$ 514.7 & [9708.3, 10426.7] & 74.7 / 17.4\% & 0.832 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig1_learning_curves.pdf}
+  \caption{5-seed validation learning curves (mean $\pm$ 95\% CI) on \texttt{dynamic\_mesh}. \texttt{Graph PPO (Full)} converges smoothly above \texttt{MLP PPO} and \texttt{No ATP Obs}.}
+  \label{fig:learning}
+\end{figure}
+
+\subsection{Sensitivity to ATP Acquisition Delay and Traffic Load}
+Fig.~\ref{fig:atp_sweep} presents the 5-seed zero-shot sweep of the $\tau_{\mathrm{ATP}}=20$~s policy across $\tau_{\mathrm{ATP}} \in \{0, 10, 20, 30, 50\}$~s ($n=10$ traces). When $\tau_{\mathrm{ATP}}=0$~s, snapshot optimization dominates (\texttt{DuJo = 19720.2}, \texttt{Myopic MILP = 19546.4}), while \texttt{Graph PPO} achieves $12957.5 \pm 732.0$ ($+1346$~Gbit over \texttt{MLP PPO}). Once physical ATP delay reaches $\tau_{\mathrm{ATP}} \ge 10$~s, \texttt{DuJo} collapses due to $336.7$ starts/episode, and \texttt{Graph PPO} leads all non-MILP solvers at $\tau=10, 20, 30$~s ($11203.8$, $9965.4$, $8886.4$~Gbit). Crucially, at $\tau_{\mathrm{ATP}} = 50$~s ($d_e=5$ slots $> W=4$), causal \texttt{Rolling MILP} cannot observe an acquisition finishing inside its lookahead window and plunges to $4775.7$~Gbit, whereas infinite-horizon RL (\texttt{Graph PPO}: $6878.5 \pm 920.4$; \texttt{MLP PPO}: $7206.8 \pm 511.1$) and \texttt{Lookahead Persistence} ($6782.6$) overtake it by $+44$--$51\%$. Across traffic load scaling ($0.6\times, 1.0\times, 1.5\times$, 5 seeds), \texttt{Graph PPO} maintains consistent superiority over all non-MILP methods: $7349.1 \pm 306.6$ ($0.6\times$), $9705.1 \pm 413.2$ ($1.0\times$), and $11464.8 \pm 551.0$~Gbit ($1.5\times$), exceeding \texttt{MLP PPO} by $+363$, $+552$, and $+664$~Gbit respectively.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig3_atp_delay_sweep.pdf}
+  \caption{5-seed sensitivity to physical ATP acquisition delay $\tau_{\mathrm{ATP}} \in \{0, 10, 20, 30, 50\}$~s. At $\tau_{\mathrm{ATP}}=50$~s ($d_e > W$), \texttt{Rolling MILP} collapses while RL continues planning via $V(o_t)$.}
+  \label{fig:atp_sweep}
+\end{figure}
+
+\subsection{Zero-Shot Constellation Scaling ($16 \to 128$) \& Latency Breakdown}
+Thanks to fixed feature scaling and permutation-equivariant message passing with edge updates, 16-satellite checkpoints generalize zero-shot up to 128 satellites (256 LCTs) without retraining. As shown in Fig.~\ref{fig:scaling}, Fig.~\ref{fig:latency}, and Table~\ref{tab:scaling}, \textbf{\texttt{Graph PPO} strictly outperforms \texttt{MLP PPO} at every constellation scale} by $+552.4$, $+629.3$, $+590.6$, and $+514.6$~Gbit while cutting cross-seed standard deviation roughly in half ($457.5$ vs.\ $923.6$ at $S=128$). At $S=128$, \texttt{Graph PPO} delivers $9028.2$~Gbit ($+19.9\%$ over \texttt{Lookahead Persistence} and $+55.5\%$ over \texttt{Persistence}) with only $17.16$~ms/slot decision latency ($+3.74$~ms LP routing), whereas \texttt{DuJo} ($160.5$~ms at $S=32$) and \texttt{Rolling MILP} ($220.0$~ms at $S=32$) cannot meet real-time budgets for $S \ge 64$.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig4_constellation_scaling.pdf}
+  \caption{5-seed zero-shot constellation scaling ($16 \to 128$ satellites). Left: delivered throughput; right: log-scale per-slot decision latency. \texttt{Graph PPO} outperforms \texttt{MLP PPO} at every scale while scaling linearly below $18$~ms/slot.}
+  \label{fig:scaling}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{5-Seed Zero-Shot Scaling: Delivered Gbit (Mean $\pm$ Seed Std) and Uncontested Decision / LP Latency (ms/slot)}
+\label{tab:scaling}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Method} & \textbf{$S=16$} & \textbf{$S=32$} & \textbf{$S=64$} & \textbf{$S=128$ (256 LCT)} \\
+\midrule
+Persistence & 7488.2 \textbar\ 0.04 / 1.84 & 7401.1 \textbar\ 0.06 / 2.14 & 6643.1 \textbar\ 0.12 / 2.41 & 5805.2 \textbar\ 0.21 / 3.03 \\
+Lookahead Persistence & 8544.7 \textbar\ 0.06 / 1.88 & 8048.9 \textbar\ 0.08 / 2.05 & 7404.5 \textbar\ 0.14 / 2.47 & 7533.0 \textbar\ 0.24 / 3.32 \\
+Dual Greedy & 8124.8 \textbar\ 0.06 / 1.85 & 7270.7 \textbar\ 0.08 / 2.01 & 7399.5 \textbar\ 0.13 / 2.39 & 5772.5 \textbar\ 0.23 / 3.09 \\
+DuJo~\cite{gu2026dujo} & 6831.1 \textbar\ 133.45 / 1.72 & 5322.6 \textbar\ 160.48 / 1.85 & -- & -- \\
+Rolling MILP ($W=4$) & 11615.3 \textbar\ 212.21 / 2.24 & 11139.9 \textbar\ 219.96 / 2.42 & -- & -- \\
+MLP PPO (5 seeds) & 9152.7 $\pm$ 704.5 \textbar\ 2.27 / 2.05 & 9101.3 $\pm$ 897.9 \textbar\ 3.81 / 2.31 & 8730.4 $\pm$ 848.7 \textbar\ 7.02 / 2.76 & 8513.6 $\pm$ 923.6 \textbar\ 14.46 / 3.71 \\
+\textbf{Graph PPO (Ours, 5 seeds)} & \textbf{9705.1 $\pm$ 413.2} \textbar\ 3.18 / 2.10 & \textbf{9730.6 $\pm$ 369.8} \textbar\ 5.01 / 2.35 & \textbf{9321.0 $\pm$ 573.0} \textbar\ 8.81 / 2.82 & \textbf{9028.2 $\pm$ 457.5} \textbar\ 17.16 / 3.74 \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig6_latency_breakdown.pdf}
+  \caption{Uncontested single-thread wall-clock latency breakdown between RL policy inference and HiGHS routing LP across $S \in \{16, 32, 64, 128\}$.}
+  \label{fig:latency}
+\end{figure}
+
+\subsection{Optimality Gap Against Exact DP Oracle ($S=6$)}
+Table~\ref{tab:oracle} and Fig.~\ref{fig:oracle} evaluate zero-shot optimality gap on $S=6, T=5, \tau_{\mathrm{ATP}}=10$~s \texttt{dynamic\_mesh} traces ($n=10$) where backward dynamic programming solves the exact clairvoyant global optimum ($732.71$~Gbit, $9463.59$~ms/slot). Despite never seeing $S=6$ during training, \texttt{Graph PPO} achieves \textbf{89.7\% of the Exact DP Oracle} ($656.91$~Gbit) in \textbf{1.85~ms/slot} ($5115\times$ faster than Exact DP), outperforming \texttt{Myopic MILP} ($88.4\%$), \texttt{DuJo} ($85.6\%$), and all heuristics ($42.7$--$55.8\%$).
+
+\begin{table}[t]
+\centering
+\caption{Optimality Gap vs.\ Exact DP Oracle ($S=6, T=5, \tau_{\mathrm{ATP}}=10$~s, $n=10$)}
+\label{tab:oracle}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Method} & \textbf{Delivered (Gbit)} & \textbf{\% of Exact DP} & \textbf{Time (ms/slot)} \\
+\midrule
+Greedy & 313.08 & 42.7\% & 0.02 \\
+Persistence & 370.66 & 50.6\% & 0.02 \\
+Lookahead Persistence & 408.65 & 55.8\% & 0.04 \\
+Dual Greedy & 394.17 & 53.8\% & 0.04 \\
+DuJo~\cite{gu2026dujo} & 627.38 & 85.6\% & 60.46 \\
+Myopic MILP & 648.01 & 88.4\% & 7.86 \\
+MLP PPO (zero-shot) & 661.22 & 90.2\% & 1.19 \\
+\textbf{Graph PPO (zero-shot)} & \textbf{656.91} & \textbf{89.7\%} & \textbf{1.85} \\
+Rolling MILP ($W=4$) & 728.24 & 99.4\% & 24.32 \\
+\midrule
+Exact DP Oracle (UB) & 732.71 & 100.0\% & 9463.59 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig7_oracle_gap.pdf}
+  \caption{Percentage of clairvoyant Exact DP Oracle throughput on $S=6$ \texttt{dynamic\_mesh}.}
+  \label{fig:oracle}
+\end{figure}
+
+\subsection{Real-Orbit Validation on \texttt{starlink\_tle} ($S=24$, 5 Seeds)}
+\label{sec:starlink}
+Table~\ref{tab:starlink} and Fig.~\ref{fig:starlink} report 5-seed results over 10 held-out 10-min orbital windows with Gaussian FSO links and \texttt{geo\_hotspot} demand. Because \texttt{intra\_inter\_split} LCT mounts maintain highly persistent contacts ($\rho_{\mathrm{ATP}} \approx 5\%$), greedy heuristics all cluster tightly around $2638$--$2647$~Gbit, whereas multi-path optimization (\texttt{DuJo = 2949.6}, \texttt{Rolling MILP = 2968.1}) exploits narrow inter-plane bridges toward distant geographic hubs. Armed with Set-Aware BC (\texttt{rolling\_milp}) and edge-updating message passing, \texttt{Graph PPO (Full)} achieves \textbf{2668.1 $\pm$ 149.2~Gbit} in \textbf{7.68~ms/slot} ($14.2\times$ faster than \texttt{DuJo}), outperforming every heuristic baseline (\texttt{Greedy}, \texttt{Exact MWM}, \texttt{Persistence}, \texttt{Lookahead Persistence}, and \texttt{Dual Greedy}). Critically, ablating LP dual signals (\texttt{No Dual}) degrades throughput to $2573.2$~Gbit and induces $3.75\times$ higher acquisition churn ($90.4$ starts, $\rho_{\mathrm{ATP}}=14.4\%$), demonstrating that LP congestion feedback is essential under sparse FSO link topologies. Individually, seed \texttt{2026} reaches $2927.2$~Gbit ($98.6\%$ of \texttt{Rolling MILP}), while seeds \texttt{2027--2030} experience modest policy drift during PPO fine-tuning over the limited 16-window TLE training split---suggesting stronger KL regularization or larger orbital datasets as a straightforward next step.
+
+\begin{table}[t]
+\centering
+\caption{Starlink 24-Satellite FSO TLE Suite (10 Test Windows, RL 5 Seeds)}
+\label{tab:starlink}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{Delivered (Gbit)} & \textbf{Starts} & \textbf{$\rho_{\mathrm{ATP}}$} & \textbf{Time (ms)} \\
+\midrule
+Greedy / Exact MWM & 2641.0 / 2647.0 & 20.7 / 20.8 & 5.2\% & 0.04 / 0.97 \\
+Persistence / Lookahead / Dual Gr. & 2638.4 (all) & 17.1 / 16.9 / 18.0 & 4.4 / 4.3 / 4.5\% & 0.05--0.07 \\
+DuJo~\cite{gu2026dujo} & 2949.6 $\pm$ 960.6 & 54.1 & 12.1\% & 109.38 \\
+Myopic MILP / Rolling MILP & 2962.0 / 2968.1 & 21.1 / 21.1 & 5.4 / 5.3\% & 8.48 / 19.11 \\
+\midrule
+\textbf{Graph PPO (Full, 5 seeds)} & \textbf{2668.1 $\pm$ 149.2} & \textbf{24.1} & \textbf{5.6\%} & \textbf{7.68} \\
+MLP PPO (5 seeds) & 2684.1 $\pm$ 211.5 & 17.8 & 4.5\% & 6.47 \\
+Graph PPO (No Dual, 5 seeds) & 2573.2 $\pm$ 142.3 & 90.4 & 14.4\% & 6.66 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig5_starlink_tle.pdf}
+  \caption{Throughput comparison across 10 held-out 10-min windows on the 24-satellite Starlink FSO TLE suite.}
+  \label{fig:starlink}
+\end{figure}
+
+\section{Conclusion and Future Work}
+
+We presented an ATP-aware causal Graph Reinforcement Learning framework for dynamic LISL scheduling in LEO constellations. By modeling the true physical ATP countdown and fixed-path MCF LP congestion signals inside a scale-free MDP, and pairing a decoupled edge-updating GNN with an autoregressive matching decoder, length-normalized PPO, and Set-Aware Behavioral Cloning, our \texttt{Graph PPO} policy eliminates ATP thrashing and executes in $3.18$--$17.16$~ms/slot across $16$--$128$ satellites. Across 5 seeds, it surpasses DuJo ($+52.1\%$) and lookahead heuristics ($+11.8\%$), generalizes zero-shot to $8\times$ larger constellations while outperforming an MLP baseline at every scale, captures $89.7\%$ of an Exact DP Oracle, and outperforms all greedy/lookahead heuristics on SGP4 Starlink FSO orbits. Future work will scale orbital training across larger multi-plane TLE catalogs with stochastic traffic bursts and explore compact hybrid quantum-classical variational circuit policy heads for ultra-low-parameter onboard edge inference.
+
+\begin{thebibliography}{11}
+
+\bibitem{handley2018}
+M.~Handley, ``Delay is not an option: Low latency routing in space,'' in \emph{Proc. ACM Workshop Hot Topics Netw. (HotNets)}, Nov. 2018, pp. 85--91.
+
+\bibitem{bhattacherjee2019}
+D.~Bhattacherjee and A.~Singla, ``Network topology design at 27,000 km/hour,'' in \emph{Proc. ACM CoNEXT}, Dec. 2019, pp. 341--354.
+
+\bibitem{edmonds1965}
+J.~Edmonds, ``Paths, trees, and flowers,'' \emph{Can. J. Math.}, vol.~17, pp. 449--467, 1965.
+
+\bibitem{gu2026dujo}
+Z.~Gu \emph{et al.}, ``DuJo: Dual-guided joint matching and routing for dynamic LISLs (\texttt{leo-sat-flow}),'' 2026.
+
+\bibitem{huangfu2018}
+Q.~Huangfu and J.~A.~J. Hall, ``Parallelizing the dual revised simplex method,'' \emph{Math. Program. Comput.}, vol.~10, pp. 119--142, 2018.
+
+\bibitem{kipf2017}
+T.~N. Kipf and M.~Welling, ``Semi-supervised classification with graph convolutional networks,'' in \emph{Proc. ICLR}, 2017.
+
+\bibitem{battaglia2018}
+P.~W. Battaglia \emph{et al.}, ``Relational inductive biases, deep learning, and graph networks,'' \emph{arXiv:1806.01261}, 2018.
+
+\bibitem{touvron2021}
+H.~Touvron, M.~Cord, A.~Sablayrolles, G.~Synnaeve, and H.~J{\'e}gou, ``Going deeper with image transformers,'' in \emph{Proc. IEEE/CVF ICCV}, 2021, pp. 32--42.
+
+\bibitem{schulman2016}
+J.~Schulman, P.~Moritz, S.~Levine, M.~Jordan, and P.~Abbeel, ``High-dimensional continuous control using generalized advantage estimation,'' in \emph{Proc. ICLR}, 2016.
+
+\bibitem{schulman2017}
+J.~Schulman, F.~Wolski, P.~Dhariwal, A.~Radford, and O.~Klimov, ``Proximal policy optimization algorithms,'' \emph{arXiv:1707.06347}, 2017.
+
+\bibitem{agarwal2021}
+R.~Agarwal, M.~Schwarzer, P.~S. Castro, A.~C. Courville, and M.~G. Bellemare, ``Deep reinforcement learning at the edge of the statistical precipice,'' in \emph{Proc. NeurIPS}, vol.~34, 2021, pp. 29304--29320.
+
+\end{thebibliography}
+
+\end{document}

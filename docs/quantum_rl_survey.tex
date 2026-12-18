@@ -1,0 +1,805 @@
+\documentclass[11pt,a4paper]{article}
+
+% =====================================================================
+% Fonts & Vietnamese Unicode Setup (XeLaTeX / Tectonic)
+% =====================================================================
+\usepackage{fontspec}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{Noto Sans Mono}[Scale=0.84]
+
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh sách hình vẽ}
+\renewcommand{\listtablename}{Danh sách bảng biểu}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\refname}{Tài liệu tham khảo}
+
+% =====================================================================
+% Core Packages
+% =====================================================================
+\usepackage[top=2.3cm, bottom=2.3cm, left=2.1cm, right=2.1cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx,multirow,array,makecell}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc,decorations.pathreplacing}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks,bookmarksnumbered=true,colorlinks=true,
+            linkcolor=NavyPrimary,citecolor=TealAccent,urlcolor=TealAccent]{hyperref}
+
+\floatname{algorithm}{Thuật toán}
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+
+% =====================================================================
+% Palette & Highlight Boxes
+% =====================================================================
+\definecolor{NavyPrimary}{HTML}{1B365D}
+\definecolor{TealAccent}{HTML}{2A6F97}
+\definecolor{SlateDark}{HTML}{334155}
+\definecolor{SoftBlue}{HTML}{F0F6FA}
+\definecolor{SoftAmber}{HTML}{FFFBEB}
+\definecolor{AmberBorder}{HTML}{D97706}
+\definecolor{SoftGreen}{HTML}{F0FDF4}
+\definecolor{GreenBorder}{HTML}{15803D}
+\definecolor{SoftPurple}{HTML}{F5F3FF}
+\definecolor{PurpleBorder}{HTML}{6D28D9}
+
+\newtcolorbox{intuitionbox}[1][Trực giác lượng tử cho người mới]{
+  colback=SoftBlue, colframe=TealAccent,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white, title={#1},
+  breakable, boxrule=0.8pt, arc=3pt, left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+\newtcolorbox{techbox}[1][Lưu ý toán học \& phần cứng]{
+  colback=SoftAmber, colframe=AmberBorder,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white, title={#1},
+  breakable, boxrule=0.8pt, arc=3pt, left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+\newtcolorbox{takeawaybox}[1][Tổng kết trọng tâm]{
+  colback=SoftGreen, colframe=GreenBorder,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white, title={#1},
+  breakable, boxrule=0.8pt, arc=3pt, left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+% =====================================================================
+% Typography & Headers
+% =====================================================================
+\titleformat{\section}
+  {\sffamily\Large\bfseries\color{NavyPrimary}}
+  {\thesection.}{0.6em}{}[\vspace{2pt}\titlerule]
+\titleformat{\subsection}
+  {\sffamily\large\bfseries\color{TealAccent}}
+  {\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}
+  {\sffamily\normalsize\bfseries\color{SlateDark}}
+  {\thesubsubsection.}{0.4em}{}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{topsep=3pt, itemsep=2pt, parsep=2pt}
+\raggedbottom
+
+\pagestyle{fancy}
+\setlength{\headheight}{14pt}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{SlateDark}Báo cáo Tổng quan Học tăng cường Lượng tử (QRL)}
+\fancyhead[R]{\small\sffamily\color{SlateDark}Kiến trúc, Lý thuyết \& Ứng dụng LEO}
+\fancyfoot[C]{\small\sffamily Trang \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+% Clean Dirac & math helpers
+\newcommand{\ket}[1]{\lvert #1 \rangle}
+\newcommand{\bra}[1]{\langle #1 \rvert}
+\newcommand{\braket}[2]{\langle #1 \vert #2 \rangle}
+\newcommand{\expval}[1]{\langle #1 \rangle}
+\newcommand{\ind}{\mathbb{I}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+
+% =====================================================================
+\begin{document}
+
+% ------------------------- TITLE PAGE --------------------------------
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\vspace*{0.05cm}
+{\sffamily\small\color{TealAccent}\textbf{BÁO CÁO NGHIÊN CỨU TỔNG QUAN CHUYÊN SÂU (TECHNICAL SURVEY)}}\\[0.25cm]
+\rule{\textwidth}{1.5pt}\\[0.28cm]
+{\sffamily\Large\bfseries\color{NavyPrimary}
+Các Mô hình Học tăng cường Lượng tử (Quantum Reinforcement Learning): Nền tảng Toán học, Phân loại Hệ thống, Thách thức Thực tiễn và Tiềm năng Ứng dụng cho Mạng Vệ tinh LEO}\\[0.28cm]
+\rule{\textwidth}{1.5pt}\\[0.3cm]
+
+{\normalsize\sffamily Phạm vi tổng hợp: Thời kỳ 2008--2026 \quad|\quad Mục tiêu: Nghiên cứu \& Thiết kế thuật toán lai cho \texttt{leo\_graph\_rl}}\\[0.35cm]
+
+\begin{tcolorbox}[colback=SoftBlue, colframe=NavyPrimary, boxrule=1pt, arc=4pt,
+                  width=0.98\textwidth, left=10pt, right=10pt, top=7pt, bottom=7pt]
+{\sffamily\bfseries\color{NavyPrimary}\normalsize Tóm tắt điều hành (Executive Summary)}\\[0.15cm]
+\footnotesize
+\textbf{Học tăng cường Lượng tử (QRL -- \textit{Quantum Reinforcement Learning})} nghiên cứu cách kết hợp sức mạnh biểu diễn và xử lý thông tin lượng tử (chồng chập, vướng víu, giao thoa biên độ) vào bài toán ra quyết định tuần tự trên Quá trình Quyết định Markov (MDP). Trong giai đoạn 2020--2026, QRL đã chuyển dịch mạnh mẽ từ các chứng minh khái niệm trên bài toán lưới nhỏ sang hai nhánh rõ rệt: (i) các thuật toán \textbf{lai lượng tử--cổ điển cho kỷ nguyên NISQ} sử dụng Mạch Lượng tử Biến phân (VQC/PQC) làm bộ xấp xỉ cho \texttt{DQN}, \texttt{Policy Gradient}, \texttt{A2C}, \texttt{PPO}, \texttt{SAC}, \texttt{Hierarchical RL} và \texttt{MARL}; và (ii) các thuật toán \textbf{chịu lỗi (Fault-Tolerant)} dùng ước lượng biên độ (QAE) và tìm kiếm Grover nhằm đạt tăng tốc độ phức tạp mẫu bậc hai có chứng minh toán học.
+
+Báo cáo tổng hợp có hệ thống toàn bộ các họ mô hình QRL hiện có trên thế giới, giải thích từ gốc rễ toán học đến trực giác dễ hiểu, đồng thời phân tích thẳng thắn các rào cản vật lý và lý thuyết như \textit{Barren Plateaus}, nhiễu đo (\textit{shot noise}) và chi phí đạo hàm phần cứng. Trên cơ sở đó, báo cáo đánh giá các công trình IEEE mới nhất về QRL cho mạng vệ tinh LEO (\texttt{QRL-SR}, \texttt{QMARL-SAGIN}) và đề xuất 3 kiến trúc lai khả thi (\texttt{Hybrid GNN-VQC Actor}, \texttt{Equivariant/QAOA Matching Head}, và nén \texttt{Tensor Network}) gắn trực tiếp với môi trường lập lịch tia laser \texttt{ATPLaserEnv} của dự án \texttt{leo\_graph\_rl}.
+\begin{itemize}[topsep=2pt, itemsep=1.5pt, parsep=0pt]
+  \item \textbf{5 trụ cột mô hình QRL:} Variational NISQ-QRL (\texttt{QDQN}, \texttt{QPG}, \texttt{QPPO}, \texttt{QSAC}); Fault-Tolerant (\texttt{Grover-RL}, \texttt{QPI}); Energy-Based (\texttt{QBM}); Geometric/Combinatorial (\texttt{Equivariant PQC}, \texttt{QAOA-RL}); và Quantum-Inspired (\texttt{MPS/TTN}).
+  \item \textbf{Cảnh báo khoa học quan trọng:} Hiệu năng thực nghiệm ở quy mô nhỏ ($4$--$20$ qubit) phụ thuộc quyết định vào \textit{chiến lược mã hóa dữ liệu} (\textit{data re-uploading}), \textit{trọng số đầu ra khả huấn luyện} và \textit{cấu trúc bất biến hình học}, đồng thời mọi tuyên bố ``ít tham số hơn'' cần đối chứng công bằng với mạng cổ điển tương đương.
+  \item \textbf{Hướng đi thực dụng cho \texttt{leo\_graph\_rl}:} Do đồ thị vệ tinh có kích thước biến thiên ($16 \to 128$ vệ tinh), không thể nạp thẳng toàn đồ thị vào VQC thuần. Kiến trúc khả thi nhất là giữ bộ mã hóa đồ thị cổ điển \texttt{\_GraphLayer} làm tầng trích xuất bất biến quy mô và đưa VQC nhỏ ($4$--$8$ qubit) vào đầu ghi điểm chính sách hoặc cấu trúc QAOA cho bài toán ghép cặp.
+\end{itemize}
+\end{tcolorbox}
+
+\vfill
+{\footnotesize\color{SlateDark}
+Tổng hợp từ các ấn phẩm chuẩn mực tại NeurIPS, ICML, PRL, Quantum, npj Quantum Information, IEEE Access/IoT-J/TMC và arXiv (2008--2026). \quad|\quad Tháng 12/2026.}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% ------------------------- TOC & LISTS -------------------------------
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+% =====================================================================
+% SECTION 1: OVERVIEW & TAXONOMY OF QRL
+% =====================================================================
+\section{Tổng quan \& Hệ phân loại (Taxonomy) Học tăng cường Lượng tử}
+\label{sec:taxonomy}
+
+\begin{intuitionbox}[Bản chất của Học tăng cường Lượng tử cho người mới bắt đầu]
+Trong Học tăng cường cổ điển (RL), một tác nhân (\textit{agent}) đứng ở trạng thái $s_t$, dùng mạng nơ-ron (như MLP hay GNN) để tính ra hành động $a_t$, nhận phần thưởng $r_t$ từ môi trường và cập nhật trọng số sao cho tổng phần thưởng dài hạn lớn nhất.
+
+\textbf{Học tăng cường Lượng tử (QRL)} đặt ra câu hỏi: \textit{Điều gì xảy ra nếu ta thay thế hoàn toàn hoặc một phần mạng nơ-ron/bộ tối ưu của tác nhân (hoặc bản thân giao thức tương tác với môi trường) bằng các hệ cơ học lượng tử?}
+\begin{itemize}
+  \item Thay vì chỉ xử lý từng véc-tơ số thực tuần tự, trạng thái lượng tử $n$ qubit sống trong không gian Hilbert $2^n$ chiều ($\C^{2^n}$).
+  \item Các cổng xoay tham số hóa $U(\theta)$ biến đổi biên độ xác suất bằng \textbf{giao thoa} (cộng hưởng khuếch đại hành động tốt, triệt tiêu hành động xấu) và \textbf{vướng víu} (\textit{entanglement}) để tạo tương quan phi cổ điển giữa các biến quyết định.
+\end{itemize}
+\end{intuitionbox}
+
+Theo các bài khảo sát toàn diện gần đây của Meyer et al. (2022) \cite{meyer2022survey} và cộng đồng nghiên cứu 2024--2026, toàn bộ các mô hình QRL hiện đại có thể phân loại theo \textbf{hai trục trực giao}: trục \textit{bản chất tương tác tác nhân--môi trường} (Bảng~\ref{tab:dunjko_matrix}) và trục \textit{kiến trúc phần cứng--thuật toán} gồm 5 trụ cột chính (Hình~\ref{fig:qrl_taxonomy}).
+
+\begin{table}[H]
+\centering\small
+\caption[Phân loại 4 kịch bản tương tác Lượng tử--Cổ điển trong QRL]{Phân loại 4 chế độ tương tác Tác nhân--Môi trường trong QRL theo Dunjko, Taylor \& Briegel (2016) \cite{dunjko2016qeml} và Meyer et al. (2022) \cite{meyer2022survey}.}
+\label{tab:dunjko_matrix}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllp{6.5cm}@{}}
+\toprule
+\textbf{Ký hiệu} & \textbf{Tác nhân} & \textbf{Môi trường} & \textbf{Kênh giao tiếp} & \textbf{Đặc điểm \& Ví dụ điển hình} \\
+\midrule
+\textbf{CC} & Cổ điển & Cổ điển & Cổ điển & Học tăng cường truyền thống (DQN, PPO, SAC cổ điển) và thuật toán lấy cảm hứng lượng tử (\textit{Tensor Networks}). \\
+\textbf{CQ} & Cổ điển & Lượng tử & Đo lường cổ điển & Dùng RL cổ điển để điều khiển hệ lượng tử thực (điều khiển xung qubit, chuẩn bị trạng thái lượng tử, sửa lỗi QEC). \\
+\textbf{QC} & Lượng tử & Cổ điển & Cổ điển (NISQ) & \textbf{Trọng tâm của bài toán công nghiệp hiện nay:} Mạch lượng tử biến phân (VQC) điều khiển môi trường cổ điển (Gym, robot, mạng LEO). \\
+\textbf{QQ} & Lượng tử & Lượng tử & Kết hợp (\textit{Coherent}) & Cả tác nhân và môi trường là toán tử đơn nhất (\textit{unitary oracle}); cho phép chồng chập quỹ đạo, đạt tăng tốc bậc hai có chứng minh. \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.45cm,
+  root/.style={draw=NavyPrimary, fill=NavyPrimary, text=white, rounded corners=4pt, thick,
+               font=\sffamily\bfseries\small, minimum width=5.4cm, minimum height=0.95cm, align=center},
+  pillar/.style={draw=TealAccent, fill=SoftBlue, rounded corners=3pt, thick,
+                 font=\sffamily\bfseries\footnotesize, text width=3.15cm, minimum height=0.85cm, align=center},
+  leaf/.style={draw=SlateDark!70, fill=white, rounded corners=2pt,
+               font=\sffamily\scriptsize, text width=3.15cm, align=left, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+]
+  \node[root] (qrl) {Quantum Reinforcement Learning (QRL)\\(2008 -- 2026)};
+
+  \node[pillar, below left=1.1cm and 4.4cm of qrl] (p1) {1. NISQ Hybrid\\Variational (VQC)};
+  \node[pillar, right=0.38cm of p1] (p2) {2. Fault-Tolerant\\(Oracle / QAE)};
+  \node[pillar, right=0.38cm of p2] (p3) {3. Energy-Based\\\& Annealing};
+  \node[pillar, right=0.38cm of p3] (p4) {4. Geometric / Graph\\\& QAOA-RL};
+  \node[pillar, right=0.38cm of p4] (p5) {5. Quantum-Inspired\\Tensor Networks};
+
+  \node[leaf, below=0.55cm of p1] (l1) {• VQC-DQN (Chen 2020)\\• Re-upload DQN (Skolik 2022)\\• Softmax-PQC (Jerbi 2021)\\• Async Q-A2C (Chen 2023)\\• Q-PPO (2025--2026)\\• Q-SAC / DDPG (Lan 2021)\\• Q-Option-Critic (2026)\\• Q-MARL CTDE (Kim 2026)};
+  \node[leaf, below=0.55cm of p2] (l2) {• Grover-RL (Dong 2008)\\• Oracular RL (Dunjko 2016)\\• QPI Linear Solver\\ \hspace{1.5mm}(Cherrat 2023)\\• QPI + QAE + Grover\\ \hspace{1.5mm}(Wiedemann 2023)};
+  \node[leaf, below=0.55cm of p3] (l3) {• Quantum Boltzmann\\ \hspace{1.5mm}Machine QBM\\ \hspace{1.5mm}(Crawford \& Levit 2016)\\• Quantum Annealing\\ \hspace{1.5mm}(D-Wave QA / SQA)\\• Free-Energy Q-Approx.};
+  \node[leaf, below=0.55cm of p4] (l4) {• Equivariant Graph PQC\\ \hspace{1.5mm}(Skolik et al. 2023)\\• Hamiltonian QRL\\ \hspace{1.5mm}(NCO / TSP / VRP)\\• Hybrid QAOA-Policy\\• LEO Routing QRL-SR\\ \hspace{1.5mm}(Kim et al. 2025)};
+  \node[leaf, below=0.55cm of p5] (l5) {• Matrix Product States\\ \hspace{1.5mm}(MPS Policy/Value)\\• Tree Tensor Networks\\ \hspace{1.5mm}(TTN) Compression\\• Chạy 100\% trên\\ \hspace{1.5mm}CPU/GPU cổ điển};
+
+  \foreach \p in {p1,p2,p3,p4,p5} {
+    \draw[arr] (qrl.south) -- ++(0,-0.35) -| (\p.north);
+  }
+  \draw[arr] (p1) -- (l1);
+  \draw[arr] (p2) -- (l2);
+  \draw[arr] (p3) -- (l3);
+  \draw[arr] (p4) -- (l4);
+  \draw[arr] (p5) -- (l5);
+\end{tikzpicture}}
+\caption[Hệ phân loại 5 trụ cột các mô hình QRL hiện nay]{Hệ phân loại 5 trụ cột các mô hình Học tăng cường Lượng tử hiện đại, từ kỷ nguyên NISQ lai thực nghiệm, hệ chịu lỗi lý thuyết, mô hình năng lượng ủ lượng tử, đến QRL bảo toàn đối xứng đồ thị và mạng Tensor lấy cảm hứng lượng tử.}
+\label{fig:qrl_taxonomy}
+\end{figure}
+
+% =====================================================================
+% SECTION 2: MATHEMATICAL FOUNDATIONS OF VQCS IN RL
+% =====================================================================
+\section{Nền tảng Toán học của Mạch Lượng tử Biến phân (VQC) trong RL}
+\label{sec:vqc_math}
+
+Hơn 80\% các công trình thực nghiệm giai đoạn 2020--2026 thuộc nhóm \textbf{Variational Quantum Reinforcement Learning (VQRL)}, sử dụng \textbf{Mạch Lượng tử Biến phân (VQC)} — còn gọi là \textit{Parameterized Quantum Circuit (PQC)} — làm hàm xấp xỉ có tham số $\theta \in \R^P$ thay thế cho mạng nơ-ron cổ điển \cite{meyer2022survey,chen2020vqc}. Một khối VQC cho tác nhân RL luôn gồm 4 thành phần toán học: mã hóa dữ liệu, lớp biến phân có vướng víu, phép đo + giải mã, và tính đạo hàm.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  x=1.0cm, y=0.85cm,
+  gate/.style={draw=NavyPrimary, fill=SoftBlue, thick, minimum width=1.15cm, minimum height=0.65cm, font=\sffamily\scriptsize, align=center},
+  enc/.style={draw=TealAccent, fill=SoftGreen, thick, minimum width=1.15cm, minimum height=0.65cm, font=\sffamily\scriptsize, align=center},
+  meas/.style={draw=AmberBorder, fill=SoftAmber, thick, minimum width=0.95cm, minimum height=0.65cm, font=\sffamily\scriptsize, align=center},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+]
+  % Qubit wires
+  \foreach \q/\lbl in {3/q_0, 2/q_1, 1/q_2, 0/q_3} {
+    \node[anchor=east, font=\small] at (-0.2, \q) {$\ket{0}_{\lbl}$};
+    \draw[thick, SlateDark!70] (-0.1, \q) -- (11.2, \q);
+  }
+
+  % Layer 1 Encoding
+  \foreach \q in {0,1,2,3} {
+    \node[enc] at (1.0, \q) {$S(s_t)$};
+  }
+  % Layer 1 Variational + Entangle
+  \foreach \q in {0,1,2,3} {
+    \node[gate] at (2.7, \q) {$R(\theta_{1,\q})$};
+  }
+  \draw[thick, NavyPrimary] (3.65, 3) -- (3.65, 2);
+  \fill[NavyPrimary] (3.65, 3) circle (2.2pt);
+  \draw[thick, NavyPrimary] (3.65, 2) circle (5pt);
+  \draw[thick, NavyPrimary] (3.85, 2) -- (3.85, 1);
+  \fill[NavyPrimary] (3.85, 2) circle (2.2pt);
+  \draw[thick, NavyPrimary] (3.85, 1) circle (5pt);
+  \draw[thick, NavyPrimary] (4.05, 1) -- (4.05, 0);
+  \fill[NavyPrimary] (4.05, 1) circle (2.2pt);
+  \draw[thick, NavyPrimary] (4.05, 0) circle (5pt);
+
+  % Dots for L layers (Data re-uploading)
+  \node[fill=white, draw=SlateDark!30, rounded corners=2pt, inner sep=4pt,
+        font=\sffamily\bfseries\footnotesize, text=TealAccent]
+    at (5.25, 1.5) {$\cdots$ lặp $L$ tầng $\cdots$};
+
+  % Layer L Re-upload + Variational
+  \foreach \q in {0,1,2,3} {
+    \node[enc] at (6.8, \q) {$S(\lambda \odot s_t)$};
+    \node[gate] at (8.4, \q) {$R(\theta_{L,\q})$};
+  }
+  \draw[thick, NavyPrimary] (9.35, 3) -- (9.35, 0);
+  \fill[NavyPrimary] (9.35, 3) circle (2.2pt);
+  \draw[thick, NavyPrimary] (9.35, 0) circle (5pt);
+
+  % Measurements
+  \foreach \q in {0,1,2,3} {
+    \node[meas] at (10.45, \q) {$\expval{O_{\q}}$};
+  }
+
+  % Classical Loop box on the right
+  \node[draw=PurpleBorder, fill=SoftPurple, rounded corners=3pt, thick, align=center,
+        font=\sffamily\scriptsize, minimum width=3.4cm, minimum height=2.9cm]
+        (cls) at (13.85, 1.5) {\textbf{Bộ xử lý Cổ điển}\\(Hậu xử lý \& Tối ưu)\\[4pt]• Giải mã $Q_\theta(s,a)$\\ \hspace{1mm}hoặc $\pi_\theta(a|s)$\\• Môi trường MDP $\to r_t$\\• Adam cập nhật $(\theta, \lambda, w)$\\ \hspace{1mm}qua Parameter-Shift};
+
+  \draw[arr] (11.2, 2.2) -- (12.15, 2.2);
+  \draw[arr] (11.2, 0.8) -- (12.15, 0.8);
+  \draw[arr, dashed, PurpleBorder] (cls.south) -- ++(0,-0.55) -| (2.7, -0.75) node[pos=0.25, below, font=\sffamily\scriptsize] {Cập nhật góc xoay $\theta, \lambda$ theo $r_t$ / loss PPO-DQN};
+
+  % Top brace for single block
+  \draw[decorate, decoration={brace, amplitude=5pt}, thick, TealAccent]
+    (0.3, 3.6) -- (4.3, 3.6) node[midway, above=5pt, font=\sffamily\scriptsize, text=TealAccent] {1 khối \textit{Data Re-uploading} + Vướng víu (CNOT/CZ)};
+\end{tikzpicture}}
+\caption[Cấu trúc mạch biến phân VQC với Data Re-uploading trong QRL]{Cấu trúc vòng lặp lai lượng tử--cổ điển của một tác nhân VQC hiện đại sử dụng kiến trúc \textit{Data Re-uploading} nhiều tầng $L$: trạng thái cổ điển $s_t$ được tái nạp đan xen với các khối xoay tham số $R(\theta)$ và cổng vướng víu CNOT trước khi đo kỳ vọng $\expval{O_a}$.}
+\label{fig:vqc_circuit}
+\end{figure}
+
+\subsection{Mã hóa Dữ liệu (Data Encoding) \& Định lý Chuỗi Fourier}
+
+Để đưa véc-tơ trạng thái môi trường $s \in \R^d$ vào bộ xử lý lượng tử, tác nhân áp dụng toán tử đơn nhất phụ thuộc dữ liệu $S(s)$ lên trạng thái nền $\ket{0}^{\otimes n}$. Bảng~\ref{tab:encoding} so sánh 4 phương pháp phổ biến nhất.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[So sánh các phương pháp mã hóa trạng thái trong QRL]{So sánh 4 kỹ thuật mã hóa trạng thái cổ điển $s \in \R^d$ vào mạch lượng tử $n$ qubit.}
+\label{tab:encoding}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllp{6.0cm}@{}}
+\toprule
+\textbf{Phương pháp} & \textbf{Số qubit} & \textbf{Độ sâu mạch} & \textbf{Khả năng biểu diễn} & \textbf{Ưu / Nhược điểm chính trong QRL} \\
+\midrule
+\textbf{Basis Encoding} & $O(d \cdot b)$ & $O(1)$ & Chỉ rời rạc & Đổi nhị phân từng bit; tốn quá nhiều qubit nếu $s$ là số thực ($b$ bit độ chính xác). \\
+\textbf{Angle Encoding} & $n = d$ & $O(1)$ & Thấp (1 tần số) & Dùng $R_x(s_i)$ hay $R_y(\arctan s_i)$; mạch rất nông hợp NISQ nhưng mỗi chiều tốn 1 qubit. \\
+\textbf{Amplitude Encoding} & $\lceil \log_2 d \rceil$ & $O(2^n) = O(d)$ & Nén hàm mũ & Nén $d=2^n$ đặc trưng vào $n$ qubit ($\ket{s}=\sum_i \frac{s_i}{\|s\|}\ket{i}$); nhược điểm là mạch chuẩn bị trạng thái sâu và khó giữ nhiễu trên NISQ. \\
+\textbf{Data Re-uploading} & $n \le d$ & $O(L)$ & \textbf{Xấp xỉ vạn năng} & Tái nạp $S(\lambda \odot s)$ đan xen $L$ tầng biến phân; mở rộng phổ tần số Fourier (Schuld et al., 2021) \cite{schuld2021encoding}. \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Kết quả lý thuyết nền tảng của Schuld, Sweke \& Meyer (2021) \cite{schuld2021encoding}:} Chứng minh rằng đầu ra kỳ vọng của bất kỳ VQC nào áp dụng lặp lại $L$ khối mã hóa có sinh từ $G$ đều có thể viết chính xác dưới dạng \textbf{chuỗi Fourier đa biến cắt cụt}:
+\begin{equation}
+  f_\theta(s) = \bra{0^{\otimes n}} U^\dagger(s,\theta)\, O\, U(s,\theta) \ket{0^{\otimes n}} = \sum_{\omega \in \Omega} c_\omega(\theta)\, e^{i \omega^\top s},
+\end{equation}
+trong đó tập tần số $\Omega$ hoàn toàn do số lần lặp $L$ và phổ trị riêng của cổng mã hóa quyết định, còn biên độ phức $c_\omega(\theta)$ do các cổng xoay huấn luyện được $W(\theta)$ điều khiển. Do đó, nếu chỉ mã hóa 1 lần ($L=1$) như trong các mô hình đầu tiên, VQC chỉ học được một hàm lượng giác bậc 1 cực kỳ nghèo nàn; \textit{Data Re-uploading} là điều kiện cần để đạt năng lực xấp xỉ vạn năng trên không gian trạng thái liên tục.
+
+\subsection{Phép đo, Giải mã Hành động \& Quy tắc Dịch Tham số}
+
+Đầu ra nguyên thủy của mạch là giá trị kỳ vọng của các toán tử quan sát (\textit{observables}) $O_a$ (thường là tích tensor các ma trận Pauli $Z_i$, nằm trong $[-1, 1]$):
+\begin{equation}
+  \expval{O_a}_{s,\theta} = \bra{0^{\otimes n}} U^\dagger(s,\theta)\, O_a\, U(s,\theta) \ket{0^{\otimes n}} \in [-1, 1].
+\end{equation}
+\begin{itemize}
+  \item \textbf{Vấn đề biên độ ở Value-Based RL:} Vì giá trị kỳ vọng luôn bị chặn trong $[-1, 1]$ trong khi giá trị $Q^*(s,a)$ thực tế có thể lên tới hàng trăm hoặc hàng nghìn, Skolik et al. (2022) \cite{skolik2022gym} đề xuất nhân thêm một trọng số cổ điển khả huấn luyện $w_a \in \R$:
+  \begin{equation}
+    Q_{\theta, w}(s, a) = w_a \cdot \expval{O_a}_{s,\theta}.
+  \end{equation}
+  \item \textbf{Giải mã xác suất hành động (Meyer et al., ICML 2023) \cite{meyer2023decoding}:} Trong Policy Gradient, thay vì ánh xạ cứng 1--1 mỗi chuỗi bit đo ra 1 hành động (gây lãng phí khi số hành động $|\mathcal{A}| \ll 2^n$ hoặc làm chính sách không trơn), Meyer et al. thiết kế sơ đồ \textit{hậu xử lý toàn cục--cục bộ tối ưu} (\textit{optimized action decoding}), giúp tăng rõ rệt điểm chuẩn và chứng minh huấn luyện thành công trên phần cứng lượng tử 5-qubit thực.
+  \item \textbf{Tính đạo hàm lượng tử bằng Parameter-Shift Rule:} Không giống lan truyền ngược (\textit{backpropagation}) trong PyTorch chỉ tốn $O(1)$ lượt truyền ngược để lấy gradient cho $P$ tham số, trên phần cứng lượng tử thực không thể lưu các trạng thái trung gian do định lý không sao chép (\textit{no-cloning theorem}). Đạo hàm riêng theo tham số $\theta_k$ (với cổng xoay chuẩn Pauli có 2 trị riêng $\pm 1/2$) được tính chính xác không sai số xấp xỉ bằng cách chạy mạch 2 lần dịch pha:
+  \begin{equation}
+    \frac{\partial \expval{O_a}_{s,\theta}}{\partial \theta_k} = \frac{1}{2} \Big[ \expval{O_a}_{s,\, \theta + \frac{\pi}{2} e_k} - \expval{O_a}_{s,\, \theta - \frac{\pi}{2} e_k} \Big].
+    \label{eq:param_shift}
+  \end{equation}
+  Hệ quả lớn nhất là mỗi bước cập nhật gradient cho $P$ tham số trên máy thật đòi hỏi $2P$ lần chạy mạch (mỗi lần lấy $N_{\mathrm{shots}}$ mẫu đo). Khi chạy \textit{mô phỏng cổ điển}, ta có thể dùng phương pháp đạo hàm liên hợp (\textit{adjoint differentiation}) nhanh hơn $O(P)$ lần.
+\end{itemize}
+
+% =====================================================================
+% SECTION 3: NISQ VARIATIONAL QRL MODELS
+% =====================================================================
+\section{Nhóm Mô hình NISQ Variational QRL (Cốt lõi Thực nghiệm Hiện nay)}
+\label{sec:nisq_qrl}
+
+\subsection{Nhóm Value-Based QRL (Quantum DQN)}
+
+\begin{itemize}
+  \item \textbf{VQC-DQN sơ khai (Chen et al., \textit{IEEE Access}, 2020) \cite{chen2020vqc}:} Công trình tiên phong thay mạng nơ-ron sâu trong DQN bằng một VQC 4-qubit kết hợp hai kỹ thuật ổn định kinh điển là \textit{experience replay buffer} và \textit{target network}. Dù hoạt động tốt trên môi trường rời rạc nhỏ (FrozenLake, Cognitive Radio) với rất ít tham số, mô hình này chỉ dùng 1 lần mã hóa đầu vào và không có tỷ lệ đầu ra $w_a$, nên thất bại trên các môi trường phần thưởng tích lũy lớn như CartPole.
+  \item \textbf{Data Re-uploading DQN (Skolik, Jerbi \& Dunjko, \textit{Quantum}, 2022) \cite{skolik2022gym}:} Khắc phục triệt để hạn chế trên bằng 3 cải tiến: (1) kiến trúc \textit{data re-uploading} 5 tầng với tham số scale đầu vào $\lambda$; (2) trọng số đầu ra khả huấn luyện $Q(s,a) = w_a \expval{O_a}_{s,\theta}$; và (3) kết hợp biến thể mã hóa liên tục \texttt{Angle} và đo \texttt{ZZ} tương quan hai qubit. Đây là mô hình Quantum Q-learning chuẩn mực đầu tiên giải quyết trọn vẹn CartPole-v0 ngang bằng mạng cổ điển.
+\end{itemize}
+
+\subsection{Nhóm Policy-Based QRL (Quantum Policy Gradient \& REINFORCE)}
+
+\begin{itemize}
+  \item \textbf{Softmax-PQC \& RAW-PQC (Jerbi et al., \textit{NeurIPS}, 2021) \cite{jerbi2021pqc}:} Thay vì ước lượng giá trị $Q$, tác nhân định nghĩa trực tiếp chính sách ngẫu nhiên từ kỳ vọng các toán tử đo qua hàm Softmax có nhiệt độ nghịch đảo $\beta > 0$:
+  \begin{equation}
+    \pi_\theta(a \mid s) = \frac{\exp\!\big(\beta\, \expval{O_a}_{s,\theta}\big)}{\sum_{a' \in \mathcal{A}} \exp\!\big(\beta\, \expval{O_{a'}}_{s,\theta}\big)},
+  \end{equation}
+  còn biến thể \texttt{RAW-PQC} đọc trực tiếp xác suất chuỗi bit đo $|\bra{a} U(s,\theta)\ket{0^{\otimes n}}|^2$, rồi cập nhật theo REINFORCE:
+  \begin{equation}
+    \nabla_\theta J(\theta) = \E_{\pi_\theta}\!\big[\nabla_\theta \log \pi_\theta(a \mid s)\,\big(G_t - b(s)\big)\big].
+  \end{equation}
+  \item \textbf{Chứng minh lợi thế lượng tử đầu tiên trong RL:} Ngay trong bài báo này, Jerbi et al. xây dựng một họ môi trường dựa trên bài toán \textbf{Logarit Rời rạc (DLP)} và chứng minh lý thuyết rằng \textit{không một thuật toán học đa thức cổ điển nào} (kể cả mạng sâu) có thể giải quyết tối ưu nếu giả thuyết độ khó mật mã DLP đúng, trong khi chính sách PQC giải được hiệu quả nhờ phép biến đổi lượng tử tạo ra biên quyết định ẩn theo cấu trúc đại số \cite{jerbi2021pqc}.
+\end{itemize}
+
+\subsection{Nhóm Actor-Critic, Không gian Liên tục \& Các mở rộng 2023--2026}
+
+Để cải thiện phương sai gradient cao của REINFORCE và mở rộng sang hành động liên tục, hàng loạt biến thể Actor-Critic lượng tử đã ra đời:
+\begin{enumerate}
+  \item \textbf{Asynchronous Quantum A2C (Chen, 2023) \cite{chen2023async}:} Triển khai nhiều tiến trình tác nhân song song bất đồng bộ kiểu A3C/A2C cho tác nhân VQC nhằm giải quyết nút cổ chai tốc độ lấy mẫu trong quá trình mô phỏng và tối ưu vòng lặp lượng tử--cổ điển.
+  \item \textbf{Quantum PPO (QPPO / PPO-Q / Amplitude-PPO, 2024--2026) \cite{tseng2026hppo}:} Kiến trúc thực dụng nhất hiện nay thường giữ \textbf{Critic là mạng cổ điển} (nhận trực tiếp đặc trưng trạng thái $s_t$, tính MSE nhanh và không tiêu tốn ngân sách qubit khi suy luận thực tế vì Critic bị bỏ khi triển khai), còn \textbf{Actor dùng VQC} (hoặc mạng lai \textit{Hybrid Neural-VQC}) với cơ chế cắt ngưỡng PPO-Clip giúp giới hạn bước nhảy góc xoay $\Delta \theta$ để tránh sập chính sách. Nghiên cứu mới nhất của Tseng, Chen \& Kao (2026) \cite{tseng2026hppo} kết hợp \textit{Amplitude Embedding} $8$-qubit trực tiếp vào PPO giải quyết các bài toán điều hướng quan sát một phần (\textit{MiniGrid}) với hiệu suất tham số cao hơn A2C và DQN lai. Thuật toán~\ref{alg:qppo} minh họa quy trình đầy đủ của Hybrid Quantum PPO.
+  \item \textbf{Quantum Soft Actor-Critic (Q-SAC) \& Q-DDPG cho Hành động Liên tục:} Lan (2021) \cite{lan2021qsac} và Acuto et al. (2022) \cite{acuto2022qsac} đưa VQC làm Actor xuất ra kỳ vọng trung bình $\mu_\theta(s)$ và độ lệch chuẩn $\sigma_\theta(s)$ của phân phối Gaussian bị nén qua $\tanh$ kết hợp \textit{reparameterization trick} và tối đa hóa entropy của SAC, điều khiển thành công cánh tay robot trong không gian liên tục với ít tham số hơn đáng kể so với SAC cổ điển.
+  \item \textbf{Quantum Hierarchical RL \& Multi-Agent QRL (2025--2026):} Kiến trúc \textit{Option-Critic} dùng VQC phân cấp quyết định ở hai tầng thời gian (2026) \cite{qhrl2026option}, và \textit{Quantum Multi-Agent RL (QMARL)} theo mô hình Huấn luyện Tập trung -- Thực thi Phi tập trung (CTDE) do Kim et al. (2026) đề xuất cho mạng tích hợp Không gian--Không khí--Mặt đất (SAGIN) \cite{kim2026qmarl}.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\caption{Thuật toán Hybrid Quantum PPO (Actor VQC + Critic Cổ điển)}
+\label{alg:qppo}
+\begin{algorithmic}[1]
+\Require Mạch Actor VQC với tham số $(\theta, \lambda, w)$; Mạng Critic cổ điển $V_\phi(s)$; số vòng $U$; ngưỡng clip $\epsilon$
+\Ensure Tham số tối ưu $(\theta^*, \lambda^*, w^*)$ dùng cho triển khai (chỉ cần chạy Actor)
+\For{$u = 1, \dots, U$}
+  \State Thu thập $M$ quỹ đạo $(s_t, a_t, r_t, s_{t+1})$ bằng cách chạy VQC $U(s_t; \theta, \lambda)$ lấy kỳ vọng $\expval{O_a}$ $\to \pi_{\mathrm{old}}(a_t|s_t)$
+  \State Tính lợi thế GAE $\hat{A}_t$ và mục tiêu $R_t$ hoàn toàn trên CPU/GPU nhờ Critic cổ điển $V_\phi(s_t)$
+  \For{mỗi epoch và từng minibatch $(s, a, \hat{A}, R)$}
+    \State Chạy VQC hiện tại thu $\pi_{\theta,\lambda,w}(a|s)$, tính tỷ lệ $\rho_t = \frac{\pi_{\theta,\lambda,w}(a_t|s_t)}{\pi_{\mathrm{old}}(a_t|s_t)}$
+    \State Tính $\mathcal{L}_{\mathrm{CLIP}} = \E\big[\min(\rho_t \hat{A}_t,\ \mathrm{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t)\big] + c_{\mathrm{ent}} \mathcal{H}(\pi)$
+    \State Tính $\nabla_\theta \mathcal{L}_{\mathrm{CLIP}}$ qua \textit{Parameter-Shift Rule} (phần cứng) hoặc \textit{Adjoint Diff} (simulator)
+    \State Cập nhật riêng biệt $(\theta, \lambda, w)$ cho Actor và $\phi$ cho Critic theo chuẩn gradient cắt độc lập
+  \EndFor
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Bảng~\ref{tab:nisq_compare} tổng hợp toàn diện 10 mô hình tiêu biểu trong nhóm NISQ Variational QRL.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Đối chiếu 10 mô hình NISQ Variational QRL tiêu biểu (2020--2026)]{Bảng đối chiếu tổng hợp 10 mô hình NISQ Variational QRL tiêu biểu từ nghiên cứu quốc tế (2020--2026).}
+\label{tab:nisq_compare}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllp{4.1cm}p{4.3cm}@{}}
+\toprule
+\textbf{Mô hình / Công trình} & \textbf{Họ RL} & \textbf{Hành động} & \textbf{Mã hóa / Ansatz} & \textbf{Bài toán kiểm chứng} & \textbf{Đặc điểm nổi bật \& Hạn chế} \\
+\midrule
+VQC-DQN (Chen et al., 2020) \cite{chen2020vqc} & Value & Rời rạc & Angle / HEA 4-qubit & FrozenLake, Cognitive Radio & Chứng minh đầu tiên cho DQN+VQC; yếu khi giá trị $Q$ lớn vì thiếu output scale. \\
+Data Re-upload DQN (Skolik, 2022) \cite{skolik2022gym} & Value & Rời rạc & Re-uploading + $w_a$ & FrozenLake, CartPole-v0 & Giải quyết được CartPole; $w_a$ phá giới hạn $[-1,1]$ của Pauli Z. \\
+Softmax/RAW-PQC (Jerbi, 2021) \cite{jerbi2021pqc} & Policy (PG) & Rời rạc & Re-uploading + Softmax & CartPole, Acrobot, DLP-env & Chứng minh tách biệt lợi thế lượng tử (DLP); phương sai REINFORCE cao. \\
+Opt-Decoding QPG (Meyer, 2023) \cite{meyer2023decoding} & Policy (PG) & Rời rạc & Global-Local Decoding & CartPole, Acrobot, \textbf{5-qubit HW} & Giải mã tối ưu đầu ra; chạy thành công toàn trình trên chip lượng tử thực. \\
+Async Q-A2C (Chen, 2023) \cite{chen2023async} & Actor-Critic & Rời rạc & VQC Actor + Critic & Acrobot, CartPole & Huấn luyện đa luồng bất đồng bộ tăng tốc thu thập mẫu. \\
+Quantum SAC (Lan 2021; Acuto 2022) \cite{lan2021qsac,acuto2022qsac} & Actor-Critic & \textbf{Liên tục} & Hybrid Gaussian VQC & Pendulum, MuJoCo, Robot Arm & Xử lý không gian liên tục ổn định bằng entropy maximization. \\
+Hybrid Amplitude PPO (Tseng, 2026) \cite{tseng2026hppo} & Actor-Critic & Rời rạc/POMDP & 8-qubit Amplitude Emb. & MiniGrid (quan sát 1 phần) & Độ ổn định cao hơn Q-A2C/Q-DQN; chuẩn bị amplitude tốn độ sâu mạch. \\
+Equivariant Q-RL (Skolik, 2023) \cite{skolik2023equivariant} & Policy / NCO & Đồ thị tổ hợp & Permutation-Equivariant & TSP có trọng số ($\le 20$ qubit) & Bảo toàn bất biến hoán vị nút; tránh được Barren Plateau của HEA. \\
+Q-Option-Critic (2026) \cite{qhrl2026option} & Hierarchical & Rời rạc phân tầng & VQC intra-option policy & Môi trường đa bước dài & Kết hợp học phân cấp với VQC để xử lý chân trời dài. \\
+QRL-SR / QMARL (Kim, 2025--2026) \cite{kim2025qrlsr,kim2026qmarl} & Actor-Critic / MARL & Rời rạc / Định tuyến & Hybrid VQC + TLE / CTDE & Định tuyến LEO, SAGIN & Giảm cực mạnh tham số đáp ứng SWaP vệ tinh; mô phỏng NISQ nhỏ. \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% =====================================================================
+% SECTION 4: FAULT-TOLERANT QRL & PROVABLE QUANTUM ADVANTAGE
+% =====================================================================
+\section{Mô hình QRL Chịu lỗi (Fault-Tolerant) \& Lợi thế Có chứng minh}
+\label{sec:fault_tolerant}
+
+Trong khi các mô hình NISQ dùng VQC mang tính \textit{thực nghiệm phỏng đoán} (chưa chứng minh được tăng tốc tổng quát trước mạng sâu cổ điển ở kích thước lớn nếu không dùng giả định mật mã nhân tạo), nhánh nghiên cứu \textbf{Fault-Tolerant QRL} giả định tồn tại máy tính lượng tử sửa lỗi đầy đủ và khả năng truy cập môi trường dạng kết hợp (\textit{quantum oracle}), qua đó chứng minh chặt chẽ sự \textbf{giảm độ phức tạp mẫu (sample complexity)} theo lý thuyết thông tin.
+
+\subsection{Các mô hình Fault-Tolerant tiêu biểu}
+
+\begin{enumerate}
+  \item \textbf{Grover-based QRL (Dong et al., \textit{IEEE TSMC-B}, 2008) \cite{dong2008qrl}:} Là công trình đặt tên và khởi thủy lĩnh vực QRL sớm nhất. Hệ trạng thái lượng tử biểu diễn chồng chập tất cả hành động tại trạng thái $s$: $\ket{\psi_s} = \sum_a \alpha_a \ket{a}$. Khi thực hiện tương tác, thuật toán áp dụng phép lặp khuếch đại biên độ kiểu Grover tỉ lệ thuận với phần thưởng $r$ và hàm giá trị $V(s')$ để tự động điều hòa giữa \textit{thăm dò} (khi các biên độ gần bằng nhau) và \textit{khai thác} (khi biên độ hành động tốt đã được khuếch đại).
+  \item \textbf{Quantum-Enhanced Machine Learning for RL (Dunjko, Taylor \& Briegel, \textit{PRL}, 2016) \cite{dunjko2016qeml}:} Thiết lập định nghĩa hình thức cho môi trường lượng tử hóa (\textit{oracularized MDP}) trong bối cảnh ``Agents with quantum mechanics''. Tác giả chứng minh được sự tăng tốc \textbf{bậc hai} trong thời gian tìm kiếm hành động thưởng dương trên mô hình Học tăng cường Phóng chiếu (\textit{Projective Simulation}) và mở rộng kết quả tách biệt trên chân trời hữu hạn.
+  \item \textbf{Quantum Policy Iteration (QPI) qua Linear System Solver (Cherrat, Kerenidis \& Prakash, \textit{Quantum Machine Intelligence}, 2023) \cite{cherrat2023qpi}:} Lượng tử hóa chu trình Lặp Chính sách (Policy Iteration) cho MDP chiết khấu vô hạn chân trời. Bước Đánh giá Chính sách (\textit{Quantum Policy Evaluation}) giải hệ phương trình Bellman $(I - \gamma P^\pi) V^\pi = r^\pi$ bằng cách mã hóa trạng thái và xử lý đại số tuyến tính lượng tử để dựng trạng thái biên độ chứa xấp xỉ $V^\pi$; bước Cải thiện Chính sách thực hiện tìm kiếm cực đại lượng tử trên hành động.
+  \item \textbf{QPI với Amplitude Estimation và Grover Search (Wiedemann, Hein, Udluft \& Mendl, \textit{TMLR}, 2023) \cite{wiedemann2023qpi}:} Một bước tiến mang tính chuẩn mực vì mô phỏng hoàn chỉnh từng cổng lượng tử trên bài toán 2-armed bandit MDP. Thuật toán tạo chồng chập toàn bộ quỹ đạo có thể qua chân trời $H$:
+  \begin{equation}
+    \ket{\psi_{\mathrm{traj}}(\pi)} = \sum_{\tau = (s_0,a_0,\dots,s_H)} \sqrt{P_\pi(\tau)}\, \ket{\tau} \otimes \ket{\mathrm{Return}(\tau)},
+  \end{equation}
+  sau đó áp dụng \textbf{Ước lượng Biên độ Lượng tử (QAE)} để đọc giá trị kỳ vọng $V^\pi$ với sai số $\epsilon$ chỉ cần \textbf{$O(1/\epsilon)$ lần gọi oracle môi trường}, đạt \textbf{tăng tốc bậc hai có chứng minh} so với cận dưới thống kê $O(1/\epsilon^2)$ của phương pháp Monte Carlo cổ điển, kết hợp tìm kiếm Grover để cập nhật chính sách tham lam.
+\end{enumerate}
+
+\begin{table}[H]
+\centering\small
+\caption[So sánh trực diện NISQ-QRL và Fault-Tolerant QRL]{So sánh toàn diện giữa hai kỷ nguyên thuật toán: NISQ Variational QRL và Fault-Tolerant QRL.}
+\label{tab:nisq_vs_ft}
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Tiêu chí đánh giá} & \textbf{NISQ Variational QRL (VQC / PQC)} & \textbf{Fault-Tolerant QRL (QAE / Grover / QPI)} \\
+\midrule
+\textbf{Nền tảng toán học} & Mạch tham số hóa nông + Tối ưu cổ điển (Gradient Descent, Adam) & Phép biến đổi đơn nhất sâu, QAE, Grover Search, QPE, QRAM \\
+\textbf{Độ phức tạp mẫu} & Không có đảm bảo tổng quát (tốn $O(2P \cdot N_{\mathrm{shots}})$ mỗi bước) & Chứng minh giảm bậc hai: $O(1/\epsilon)$ vs $O(1/\epsilon^2)$ Monte Carlo \\
+\textbf{Yêu cầu môi trường} & Chấp nhận môi trường cổ điển bất kỳ (black-box simulator / real HW) & Bắt buộc môi trường truy cập \textit{coherent quantum oracle} $\mathcal{O}_{\mathrm{env}}$ \\
+\textbf{Yêu cầu phần cứng} & 4--100+ qubit nhiễu vật lý (chạy được ngay trên simulator/IBM/IonQ) & Hàng nghìn đến hàng triệu qubit vật lý để tạo qubit logic sửa lỗi (QEC) \\
+\textbf{Rủi ro chính} & Barren Plateaus, nhiễu cổng, chi phí đo shot noise lớn & Độ sâu mạch quá lớn, chưa có QRAM thực tế để nạp bảng chuyển MDP \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+% SECTION 5: ENERGY-BASED, COMBINATORIAL GRAPH & TENSOR NETWORK RL
+% =====================================================================
+\section{Mô hình Năng lượng (QBM), Đồ thị Tổ hợp \& Mạng Tensor}
+\label{sec:special_qrl}
+
+Ngoài mạch cổng tuần tự VQC và mạch chịu lỗi QPI, ba họ mô hình chuyên biệt sau đây có mối liên hệ trực tiếp với các bài toán \textbf{tối ưu tổ hợp trên đồ thị} (như định tuyến, ghép cặp LISL hay lập lịch):
+
+\subsection{Quantum Boltzmann Machine RL (Crawford, Levit et al., 2016--2018)}
+
+Được đề xuất bởi Crawford, Levit, Ghadermarzy, Oberoi \& Ronagh \cite{crawford2016qbm}, mô hình này sử dụng \textbf{Máy Boltzmann Lượng tử (QBM)} chạy trên thiết bị ủ lượng tử (\textit{Quantum Annealer} như D-Wave) hoặc mô phỏng ủ lượng tử (SQA). Khác với Restricted Boltzmann Machine cổ điển, Hamiltonian của QBM có thêm trường ngang (\textit{transverse field}):
+\begin{equation}
+  H_\theta = -\sum_i \Gamma_i \sigma_i^x - \sum_i b_i \sigma_i^z - \sum_{i<j} w_{ij} \sigma_i^z \sigma_j^z.
+\end{equation}
+Bằng cách gắn nút hiển thị (\textit{visible units}) với cặp $(s, a)$ và lấy mẫu từ trạng thái nhiệt lượng tử $\rho_\theta = e^{-H_\theta / T} / \mathrm{Tr}(e^{-H_\theta/T})$, hàm giá trị $Q_\theta(s,a)$ được xấp xỉ bởi \textbf{năng lượng tự do âm (negative free energy)} $-F_\theta(s,a)$. Ưu điểm là kết nối tự nhiên với bộ giải QUBO/Ising cho bài toán tối ưu tổ hợp trên quy mô hàng nghìn biến nhị phân; nhược điểm là nhiễu nhiệt độ hiệu dụng khó hiệu chỉnh và khó huấn luyện đầu-cuối cho chính sách động liên tục.
+
+\subsection{Equivariant Quantum Circuits \& Hybrid QAOA-RL cho Đồ thị}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.9cm,
+  blk/.style={draw=NavyPrimary, fill=SoftBlue, rounded corners=3pt, thick, font=\sffamily\footnotesize, align=center, text width=6.1cm, inner sep=6pt},
+  good/.style={draw=GreenBorder, fill=SoftGreen, rounded corners=3pt, thick, font=\sffamily\footnotesize, align=center, text width=6.1cm, inner sep=6pt},
+  bad/.style={draw=AmberBorder, fill=SoftAmber, rounded corners=3pt, thick, font=\sffamily\footnotesize, align=center, text width=6.1cm, inner sep=6pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+]
+  % Left column: HEA
+  \node[bad] (hea_t) {\textbf{Hardware-Efficient Ansatz (HEA) Tổng quát}\\Mỗi qubit nhận góc xoay độc lập $\theta_{l,i}$ + CNOT dây chuyền};
+  \node[blk, below=0.45cm of hea_t] (hea_p) {• \textbf{Phá vỡ đối xứng đồ thị:} Đổi nhãn 2 vệ tinh $(u,v)$ làm thay đổi đầu ra\\ • Không gian tìm kiếm quá lớn (high expressibility)};
+  \node[bad, below=0.45cm of hea_p] (hea_r) {\textbf{Hệ quả:} Dễ rơi vào \textit{Barren Plateau} ($\Var[\nabla] \sim 2^{-n}$)\\và không khái quát sang đồ thị kích thước khác!};
+
+  % Right column: Equivariant / QAOA
+  \node[good, right=0.8cm of hea_t] (eq_t) {\textbf{Equivariant / QAOA Graph Ansatz}\\(Skolik et al. 2023; Hamiltonian QRL 2024--2025)};
+  \node[blk, below=0.45cm of eq_t] (eq_p) {• \textbf{Chia sẻ trọng số theo cấu trúc đồ thị:}\\Cạnh $e=(u,v)$: $e^{-i \gamma_l w_{uv} Z_u Z_v}$ (Hamiltonian chi phí)\\Nút $v$: $e^{-i \beta_l X_v}$ hoặc $R_{z}(\alpha_l d_v)$ (Mixing / Node feature)};
+  \node[good, below=0.45cm of eq_p] (eq_r) {\textbf{Hệ quả:} Bất biến chính xác với hoán vị nút ($S_n$-equivariant);\\Số tham số $O(L)$ \textbf{độc lập với số nút}, tránh được Barren Plateau!};
+
+  \draw[arr] (hea_t) -- (hea_p);
+  \draw[arr] (hea_p) -- (hea_r);
+  \draw[arr] (eq_t) -- (eq_p);
+  \draw[arr] (eq_p) -- (eq_r);
+\end{tikzpicture}}
+\caption[So sánh Hardware-Efficient Ansatz vs Equivariant / QAOA Graph Ansatz]{So sánh cấu trúc ansatz tổng quát (HEA) dễ gặp Barren Plateau với ansatz bảo toàn đối xứng đồ thị (\textit{Equivariant / QAOA-RL}): bằng cách ánh xạ cạnh đồ thị thành cổng hai qubit $ZZ$ dùng chung tham số $\gamma_l$, số tham số huấn luyện không phụ thuộc số đỉnh $N$ và bảo toàn tính đối xứng hoán vị của bài toán mạng.}
+\label{fig:hea_vs_eq}
+\end{figure}
+
+Hai bước đột phá giúp QRL thực sự tiếp cận bài toán tối ưu tổ hợp trên đồ thị (như TSP, VRP và lập lịch mạng):
+\begin{itemize}
+  \item \textbf{Equivariant Quantum Circuits (Skolik, Cattelan, Yarkoni, Bäck \& Dunjko, \textit{npj Quantum Information}, 2023) \cite{skolik2023equivariant}:} Đối với đồ thị có trọng số (ví dụ TSP), nhóm tác giả chứng minh nếu ansatz bảo toàn tính \textbf{đẳng biến hoán vị nút} (\textit{node permutation equivariance}) — bằng cách ánh xạ từng cạnh có trọng số thành cổng tương tác $\exp(-i \gamma w_{ij} Z_i Z_j)$ dùng chung một tham số toàn tầng $\gamma$ — thì số lượng tham số học chỉ tăng theo độ sâu $L$ chứ không phình theo số nút $N$, đồng thời vượt xa mạch HEA không cấu trúc ở quy mô tới 20 qubit.
+  \item \textbf{Hamiltonian-Based QRL \& Hybrid QAOA-RL (2024--2025) \cite{hamqrl2024,qaoa_vrp2024}:} Các nghiên cứu mới tích hợp trực tiếp mạch QAOA làm một khối biến phân bên trong chính sách RL (\textit{Hybrid QAOA-Policy}) hoặc thiết kế ansatz dựa thẳng trên Hamiltonian của bài toán tối ưu tổ hợp, giúp tác nhân học được các heuristic động trên bài toán Định tuyến Xe (VRP) và phân bổ tài nguyên.
+\end{itemize}
+
+\subsection{Mạng Tensor lấy cảm hứng Lượng tử (Tensor-Network / Quantum-Inspired RL)}
+
+Thay vì chạy trên phần cứng lượng tử nhiễu, nhóm \textit{Quantum-Inspired RL} mượn cấu trúc toán học của hàm sóng lượng tử đa hạt (cụ thể là \textbf{Matrix Product States -- MPS} hay \textbf{Tree Tensor Networks -- TTN}) để biểu diễn véc-tơ trọng số khổng lồ $W \in \R^{d_1 \times d_2 \times \dots \times d_K}$ thành tích thu gọn (\textit{contraction}) các tensor hạng thấp có chiều liên kết (\textit{bond dimension}) $\chi$ trên máy tính cổ điển \cite{tn_qml2019}. Lợi thế thực tế của hướng này là: (1) chạy hoàn toàn trên PyTorch/GPU không bị nhiễu đo; (2) cung cấp phép nén tham số có kiểm soát độ vướng víu lý thuyết (\textit{entanglement entropy} $\le \log \chi$); và (3) rất phù hợp làm tầng nén cho các vệ tinh bị giới hạn bộ nhớ/năng lượng (SWaP).
+
+% =====================================================================
+% SECTION 6: CHALLENGES, THEORETICAL PITFALLS & CRITIQUE
+% =====================================================================
+\section{Thách thức Cốt lõi, Bẫy Lý thuyết \& Phê phán Khoa học}
+\label{sec:challenges}
+
+Khi đọc các bài báo QRL, người nghiên cứu cần giữ góc nhìn phản biện chặt chẽ trước các rào cản vật lý và toán học đã được chứng minh (đặc biệt bởi nhóm Cerezo et al., 2024 \cite{cerezo2024bp}):
+
+\begin{techbox}[Hiện tượng Barren Plateaus — Rào cản tử thần của VQC sâu]
+Cerezo et al. (2024) tổng hợp lý thuyết đại số Lie thống nhất chứng minh rằng đối với các mạch biến phân quá giàu tính biểu diễn (gần với thiết kế unitary 2-design) hoặc dùng hàm đo toàn cục trên nhiều qubit, \textbf{phương sai của đạo hàm hàm mất mát suy giảm theo hàm mũ của số qubit $n$}:
+\begin{equation}
+  \Var_{\theta}\!\left[\frac{\partial \mathcal{L}(\theta)}{\partial \theta_k}\right] \in \mathcal{O}\!\left(2^{-c n}\right).
+\end{equation}
+Nói cách khác, khi $n \ge 20$--$30$ qubit, bề mặt mất mát trở nên phẳng lì trên toàn không gian tham số: để phân biệt được gradient khác 0 so với nhiễu thống kê \textit{shot noise} $O(1/\sqrt{N_{\mathrm{shots}}})$, ta cần số lần đo tăng theo hàm mũ $2^{cn}$ — xóa sạch mọi lợi thế tốc độ lượng tử!
+\end{techbox}
+
+Bảng~\ref{tab:bottlenecks} tổng hợp 6 rào cản lớn nhất hiện nay cùng các giải pháp kỹ thuật đã được kiểm chứng.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[6 nút cổ chai lớn nhất của QRL hiện đại và biện pháp giảm thiểu]{Tổng hợp 6 thách thức kỹ thuật/lý thuyết cốt lõi của QRL và hướng khắc phục.}
+\label{tab:bottlenecks}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lp{4.8cm}p{6.2cm}@{}}
+\toprule
+\textbf{Nút cổ chai} & \textbf{Bản chất vấn đề} & \textbf{Biện pháp giảm thiểu chuẩn hiện nay} \\
+\midrule
+\textbf{Barren Plateaus} \cite{cerezo2024bp} & Phương sai gradient tắt dần theo $O(2^{-cn})$ khi tăng số qubit hoặc độ sâu. & Dùng mạch bảo toàn đối xứng (Equivariant/QAOA), hàm đo cục bộ (local cost), khởi tạo khối gần đơn vị, huấn luyện từng tầng (\textit{layerwise}). \\
+\textbf{Chi phí tính đạo hàm} & Parameter-Shift cần $2P$ lần chạy mạch cho mỗi bước cập nhật Adam. & Simulator dùng \textit{Adjoint Differentiation} / \textit{Backprop}; phần cứng dùng SPSA (chỉ 2 đánh giá/bước) hoặc huấn luyện bất đồng bộ. \\
+\textbf{Shot Noise \& Tắc cổ chai đo} & Kỳ vọng $\expval{O_a}$ phải lấy mẫu $N_{\mathrm{shots}}$ lần $\to$ nhiễu phương sai $O(1/\sqrt{N_{\mathrm{shots}}})$. & Thiết kế cổ điển hóa Critic (\textit{Classical Critic} trong Q-PPO/Q-SAC), chỉ đo một nhóm nhỏ observable giao hoán đồng thời. \\
+\textbf{Nhiễu phần cứng NISQ} & Sai số cổng 2-qubit và mất kết hợp (\textit{decoherence}) phá hủy giao thoa ở độ sâu lớn. & Giữ độ sâu mạch cực nông, tránh Amplitude Encoding sâu, áp dụng giảm thiểu lỗi đo (\textit{Zero-Noise Extrapolation}, \textit{Readout Mitigation}). \\
+\textbf{Cổ chai nạp dữ liệu (I/O)} & Dữ liệu môi trường lớn (hình ảnh, đồ thị 128 nút) không đưa thẳng vào $8$--$16$ qubit được. & Dùng \textbf{Kiến trúc Lai (Hybrid Classical-Quantum)}: MLP/CNN/GNN cổ điển nén xuống véc-tơ $n$-chiều trước khi nạp vào VQC. \\
+\textbf{Ảo tưởng ``Ít tham số hơn''} & Nhiều bài báo khoe VQC thắng MLP có $100\times$ tham số, nhưng chỉ vì MLP bị over-parameterize hoặc bài toán quá dễ. & So sánh công bằng (\textit{fair baseline}) với mạng cổ điển tinh gọn cùng số tham số/FLOP và kiểm chứng đa seed kèm khoảng tin cậy 95\%. \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% =====================================================================
+% SECTION 7: LEO SATELLITE APPLICATION & LEO_GRAPH_RL CONNECTION
+% =====================================================================
+\section{Ứng dụng QRL trong Mạng Vệ tinh LEO \& Đề xuất cho \texttt{leo\_graph\_rl}}
+\label{sec:leo_qrl}
+
+\subsection{Bức tranh nghiên cứu QRL cho Mạng Vệ tinh LEO (IEEE 2025--2026)}
+
+Trong 2 năm gần đây, ứng dụng QRL vào mạng vệ tinh LEO trở thành hướng nghiên cứu nóng trên các tạp chí hàng đầu của IEEE, xuất phát từ hai động lực thực tế: (1) tô-pô LEO biến thiên cực nhanh đòi hỏi bộ điều khiển gọn nhẹ đáp ứng ràng buộc nghiêm ngặt về \textbf{Kích thước -- Trọng lượng -- Công suất (SWaP)} trên vệ tinh; và (2) bài toán định tuyến/lập lịch tài nguyên là tối ưu tổ hợp động. Các công trình nổi bật nhất gồm:
+\begin{itemize}
+  \item \textbf{QRL-SR — Lightweight LEO Satellite Routing (Kim, Lee, Cho, Park \& Kim, \textit{IEEE Internet of Things Journal}, 2025) \cite{kim2025qrlsr}:} Tích hợp tính toán quỹ đạo từ TLE trực tiếp với mạng chính sách VQC để tối ưu định tuyến đa chặng giảm suy hao không gian tự do, trễ truyền dẫn và số chặng ISL. VQC đạt hiệu năng định tuyến cạnh tranh trong khi giảm mạnh số lượng tham số huấn luyện so với DRL cổ điển.
+  \item \textbf{Coordinated Satellite Systems \& QMARL-SAGIN (Kim, Chen, Park \& Kim, \textit{IEEE ICASSP 2025} \& \textit{IEEE TMC 2026}) \cite{kim2025icassp,kim2026qmarl}:} Mở rộng sang điều phối đa vệ tinh và mạng SAGIN bằng kiến trúc \textit{Quantum Actor-Critic} đa tác nhân theo mô hình CTDE.
+  \item \textbf{Quantum Offline Training $\to$ Classical Onboard Inference (IEEE 2025--2026):} Vì chưa thể mang tủ lạnh pha loãng hay chip lượng tử siêu dẫn lên quỹ đạo LEO trong tương lai gần, mô hình thực dụng nhất là \textbf{huấn luyện bằng QRL ở mặt đất} (tận dụng khả năng khám phá không gian Hilbert hoặc giải QUBO) rồi chưng cất (\textit{distill}) thành mạng cổ điển siêu nhẹ nạp lên bộ xử lý bức xạ trên vệ tinh.
+\end{itemize}
+
+\subsection{Phân tích tương thích \& Đề xuất 3 Kiến trúc lai cho \texttt{leo\_graph\_rl}}
+
+Đối chiếu trực tiếp với bài toán lập lịch LISL nhận biết trễ ATP trong dự án \texttt{leo\_graph\_rl} (\texttt{ATPLaserEnv}, đồ thị biến quy mô từ $S=16$ đến $S=128$ vệ tinh, $E \approx 40$--$320$ cạnh, $21$ đặc trưng vật lý/đối ngẫu và giải mã tuần tự tự hồi quy có mặt nạ), một bộ giải VQC thuần túy \textbf{không thể} giải trực tiếp toàn bộ đồ thị vì số lượng cạnh $E$ quá lớn và thay đổi theo từng chòm sao. Hình~\ref{fig:leo_qrl_arch} và Bảng~\ref{tab:leo_qrl_options} đề xuất \textbf{3 kiến trúc tích hợp khả thi và khoa học nhất} để mở rộng \texttt{GraphActorCritic}.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.65cm,
+  cls/.style={draw=NavyPrimary, fill=SoftBlue, rounded corners=3pt, thick, font=\sffamily\footnotesize, align=center, inner sep=5pt},
+  quant/.style={draw=PurpleBorder, fill=SoftPurple, rounded corners=3pt, thick, font=\sffamily\footnotesize, align=center, inner sep=5pt},
+  outbox/.style={draw=GreenBorder, fill=SoftGreen, rounded corners=3pt, thick, font=\sffamily\footnotesize, align=center, inner sep=5pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, color=SlateDark}
+]
+  % Path A: GNN -> VQC Context/Edge Scorer
+  \node[cls, minimum width=3.2cm] (inA) {\textbf{Quan sát $o_t$}\\ \texttt{ATPLaserEnv}\\($S=16 \dots 128$)};
+  \node[cls, right=0.55cm of inA, minimum width=3.5cm] (gnnA) {\textbf{Bộ mã hóa GNN cổ điển}\\2 tầng \texttt{\_GraphLayer}\\(Router Pool + Mask)\\$\to$ nén $\mathrm{ctx}, e_h$ xuống $n$ chiều};
+  \node[quant, right=0.55cm of gnnA, minimum width=3.8cm] (vqcA) {\textbf{Phương án 1: VQC Policy Head}\\VQC $n=4$--$8$ qubit (Re-uploading)\\Đo $\expval{Z_k} \to$ điều biến \texttt{edge\_score} $b_e$\\hoặc \texttt{query/key} tự hồi quy};
+  \node[outbox, right=0.55cm of vqcA, minimum width=3.1cm] (decA) {\textbf{Masked Matching}\\Chuỗi $p_0, \dots, \text{STOP}$\\(\texttt{force\_maximal=True})\\+ Critic cổ điển tách riêng};
+
+  \draw[arr] (inA) -- (gnnA);
+  \draw[arr] (gnnA) -- (vqcA);
+  \draw[arr] (vqcA) -- (decA);
+
+  % Path B: QAOA Matching & Tensor Network at bottom
+  \node[quant, below=0.85cm of gnnA, text width=8.2cm, xshift=1.4cm] (optB) {\textbf{Phương án 2: Equivariant QAOA / Ising Matching}\\Mã hóa $(C_e, h_e, \lambda_e, \psi_e)$ thành Hamiltonian Ising\\$H_C = -\sum_e w_e Z_e + \alpha \sum_{u \in \mathcal{V}_{\mathrm{LCT}}} \big(\sum_{e\in\delta(u)} \frac{1-Z_e}{2} - 1\big)^2$};
+  \node[cls, below=0.85cm of decA, text width=3.6cm, fill=SoftAmber, draw=AmberBorder] (optC) {\textbf{Phương án 3: MPS Compression}\\Thay \texttt{edge\_hidden} / \texttt{\_MLP}\\bằng lớp Tensor Network MPS\\chạy 100\% trên CPU/GPU};
+
+  \draw[arr, dashed] (inA.south) |- (optB.west);
+  \draw[arr, dashed] (gnnA.south) -- ++(0,-0.32) -| (optC.north);
+\end{tikzpicture}}
+\caption[3 kiến trúc tích hợp QRL đề xuất cho môi trường \texttt{ATPLaserEnv}]{Ba phương án kiến trúc lai lượng tử--cổ điển khả thi tích hợp trực tiếp vào bộ khung \texttt{ATPLaserEnv} (\texttt{leo\_graph\_rl}): (1) Hybrid GNN-VQC giữ lại hoàn toàn khả năng khái quát hóa $16 \to 128$ vệ tinh; (2) QAOA/Ising giải bài toán ghép cặp có điều hướng bởi ATP/đối ngẫu; và (3) Mạng Tensor MPS siêu nhẹ.}
+\label{fig:leo_qrl_arch}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Đánh giá tính khả thi 3 phương án tích hợp QRL vào \texttt{leo\_graph\_rl}]{Ma trận so sánh kỹ thuật 3 phương án nghiên cứu QRL trên môi trường \texttt{ATPLaserEnv}.}
+\label{tab:leo_qrl_options}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccp{5.5cm}@{}}
+\toprule
+\textbf{Phương án tích hợp} & \textbf{Qubit} & \textbf{Zero-Shot $S=128$?} & \textbf{Tốc độ huấn luyện} & \textbf{Rủi ro BP} & \textbf{Nhận xét chuyên môn \& Giá trị khoa học} \\
+\midrule
+\textbf{1. Hybrid GNN-VQC Actor} & 4--8 & \textbf{Có} (nhờ GNN) & Trung bình (PennyLane + PyTorch) & Thấp ($n \le 8$) & \textbf{Khuyến nghị số 1.} Thay thế \texttt{edge\_score} hoặc tầng nén ngữ cảnh toàn đồ thị bằng VQC 6 qubit re-uploading; dễ đối chứng trực tiếp 1--1 với \texttt{Graph PPO} trên cùng 5 seed. \\
+\textbf{2. QAOA-RL Matching} & $E$ ($\ge 40$) & Khó ($n$ tăng theo $E$) & Rất chậm trên simulator ($2^{40}$) & Trung bình & Quá tốn bộ nhớ mô phỏng vector trạng thái ở $S \ge 16$; chỉ phù hợp thử nghiệm trên toy trace $S=4$--$6$ ($E \le 12$) hoặc qua Quantum Annealer D-Wave / bộ giải QUBO. \\
+\textbf{3. Tensor-Network (MPS) PPO} & Cổ điển ($\chi$) & \textbf{Có} & \textbf{Nhanh} ($\approx$ PyTorch thuần) & Không có & Giữ nguyên quy trình \texttt{Graph PPO}, nén lớp \texttt{edge\_hidden} / \texttt{\_MLP} bằng MPS để giảm tham số triển khai trên phần cứng SWaP vệ tinh. \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% =====================================================================
+% SECTION 8: SOFTWARE ECOSYSTEM & ROADMAP
+% =====================================================================
+\section{Hệ sinh thái Phần mềm \& Lộ trình Thực nghiệm Chuẩn mực}
+\label{sec:software}
+
+\subsection{Các thư viện và nền tảng mô phỏng QRL phổ biến}
+
+Bảng~\ref{tab:frameworks} tóm tắt các công cụ lập trình tiêu chuẩn phục vụ triển khai QRL và tích hợp với PyTorch / Gymnasium.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[So sánh các thư viện phần mềm cho nghiên cứu QRL]{So sánh các framework phát triển Quantum Reinforcement Learning phổ biến (2024--2026).}
+\label{tab:frameworks}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllp{6.0cm}@{}}
+\toprule
+\textbf{Framework} & \textbf{Nhà phát triển} & \textbf{Tích hợp DL} & \textbf{Backend nhanh} & \textbf{Vai trò phù hợp nhất trong nghiên cứu QRL} \\
+\midrule
+\textbf{PennyLane} & Xanadu & \textbf{PyTorch / JAX} & \texttt{lightning.qubit/gpu} & \textbf{Chuẩn mực số 1 cho Hybrid QRL:} biến mạch lượng tử thành một lớp \texttt{nn.Module} của PyTorch hỗ trợ \textit{adjoint diff} cực nhanh. \\
+\textbf{TorchQuantum} & MIT HAN Lab & PyTorch thuần & Batch GPU tensor & Tối ưu cao cho huấn luyện hàng loạt theo batch đồ thị/hình ảnh trên GPU; hỗ trợ xuất sang Qiskit thực thi trên phần cứng IBM. \\
+\textbf{Qiskit (+ Qiskit ML)} & IBM Quantum & PyTorch & Qiskit Aer (C++/GPU) & Hệ sinh thái chuẩn để kiểm thử giảm thiểu lỗi và nộp tác vụ lên các bộ xử lý lượng tử siêu dẫn thực tế của IBM. \\
+\textbf{CUDA-Q} & NVIDIA & PyTorch & cuQuantum Multi-GPU & Tăng tốc GPU mạnh nhất khi mô phỏng mạch từ $16$ đến $30+$ qubit (hữu ích cho thử nghiệm QAOA hoặc Equivariant PQC cỡ vừa). \\
+\textbf{Cirq / TF-Quantum} & Google & TensorFlow & \texttt{qsim} (C++) & Mạnh về tối ưu mạch mức cổng cho kiến trúc Sycamore/Willow; tích hợp tốt với TF-Agents nhưng ít phổ biến hơn PennyLane trong PyTorch. \\
+\textbf{D-Wave Ocean} & D-Wave & PyTorch (QBM) & QPU Advantage / SQA & Chuyên biệt cho mô hình QBM, QUBO/Ising và các bài toán lập lịch ghép cặp bằng ủ lượng tử. \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Lộ trình 4 bước đề xuất nếu triển khai QRL trên \texttt{leo\_graph\_rl}}
+
+\begin{takeawaybox}[Lộ trình thực nghiệm chuẩn mực để tránh ``lạc lối'' trong QRL]
+\begin{enumerate}
+  \item \textbf{Bước 1 -- Kiểm chứng tối giản trên \texttt{configs/toy.yaml} ($S=8$ hoặc $4$ vệ tinh):} Dùng \texttt{PennyLane} (\texttt{default.qubit} / \texttt{lightning.qubit} + \texttt{qml.qnn.TorchLayer}) thay thế duy nhất đầu đọc \texttt{edge\_score} hoặc một khối trộn ngữ cảnh $\mathrm{ctx}$ trong \texttt{GraphActorCritic} bằng VQC $4$--$6$ qubit ($L=2$--$3$ tầng \textit{data re-uploading}), giữ nguyên Critic cổ điển và hàm \texttt{update\_ppo}. Đo thời gian 1 update PPO (kỳ vọng chậm hơn PyTorch thuần $10\times$--$50\times$ nếu chưa vector hóa batch lượng tử).
+  \item \textbf{Bước 2 -- Đối chứng công bằng (\textit{Matched-Budget Ablation}):} So sánh \texttt{Hybrid GNN-VQC PPO} với \texttt{Graph PPO (Full)} cổ điển trên \textbf{cùng tập seed \texttt{2026--2030}}, thậm chí thử cả trường hợp cắt giảm số chiều ẩn cổ điển của đối chứng về đúng bằng số tham số của VQC để kiểm chứng xem phần thưởng tăng đến từ hiệu ứng lượng tử hay chỉ do \textit{regularization} ít tham số.
+  \item \textbf{Bước 3 -- Kiểm tra Barren Plateau \& Độ ổn định ATP:} Ghi log chuẩn gradient $\|\nabla_{\theta_{\mathrm{vqc}}}\|_2$ và tỷ lệ $\rho_{\mathrm{ATP}}$ qua từng vòng update; kiểm tra khả năng khái quát hóa zero-shot $S=16 \to 128$ (bảo đảm tầng GNN cổ điển giữ nguyên đặc tính bất biến quy mô).
+  \item \textbf{Bước 4 -- Thử nghiệm nhiễu phần cứng (NISQ Noise Simulation):} Trước khi đưa vào bài báo, đánh giá thêm độ suy giảm hiệu năng dưới mô hình kênh nhiễu khử cực (\textit{depolarizing noise}) hoặc số mẫu đo hữu hạn ($N_{\mathrm{shots}} \in \{512, 1024, 4096\}$) bằng Qiskit Aer hoặc PennyLane \texttt{default.mixed}.
+\end{enumerate}
+\end{takeawaybox}
+
+% =====================================================================
+% REFERENCES
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{meyer2022survey}
+N. Meyer, C. Ufrecht, M. Periyasamy, D. D. Scherer, A. Plinge, and C. Mutschler,
+``A Survey on Quantum Reinforcement Learning,''
+\textit{arXiv preprint arXiv:2211.03464}, 2022.
+
+\bibitem{dong2008qrl}
+D. Dong, C. Chen, H. Li, and T.-J. Tarn,
+``Quantum Reinforcement Learning,''
+\textit{IEEE Transactions on Systems, Man, and Cybernetics, Part B (Cybernetics)}, vol. 38, no. 5, pp. 1207--1220, 2008.
+
+\bibitem{dunjko2016qeml}
+V. Dunjko, J. M. Taylor, and H. J. Briegel,
+``Quantum-Enhanced Machine Learning,''
+\textit{Physical Review Letters}, vol. 117, no. 13, 130501, 2016.
+
+\bibitem{chen2020vqc}
+S. Y.-C. Chen, C.-H. H. Yang, J. Qi, P.-Y. Chen, X. Ma, and H.-S. Goan,
+``Variational Quantum Circuits for Deep Reinforcement Learning,''
+\textit{IEEE Access}, vol. 8, pp. 141007--141024, 2020.
+
+\bibitem{schuld2021encoding}
+M. Schuld, R. Sweke, and J. J. Meyer,
+``Effect of data encoding on the expressive power of variational quantum-machine-learning models,''
+\textit{Physical Review A}, vol. 103, no. 3, 032430, 2021.
+
+\bibitem{jerbi2021pqc}
+S. Jerbi, C. Gyurik, S. C. Marshall, H. J. Briegel, and V. Dunjko,
+``Parametrized Quantum Policies for Reinforcement Learning,''
+in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol. 34, pp. 28362--28375, 2021.
+
+\bibitem{skolik2022gym}
+A. Skolik, S. Jerbi, and V. Dunjko,
+``Quantum agents in the Gym: a variational quantum algorithm for deep Q-learning,''
+\textit{Quantum}, vol. 6, p. 720, 2022.
+
+\bibitem{meyer2023decoding}
+N. Meyer, D. D. Scherer, A. Plinge, C. Mutschler, and M. J. Hartmann,
+``Quantum Policy Gradient Algorithm with Optimized Action Decoding,''
+in \textit{Proc. Int. Conf. Machine Learning (ICML)}, PMLR, pp. 24592--24613, 2023.
+
+\bibitem{chen2023async}
+S. Y.-C. Chen,
+``Asynchronous Training of Quantum Reinforcement Learning,''
+\textit{arXiv preprint arXiv:2301.05096}, 2023.
+
+\bibitem{lan2021qsac}
+Q. Lan,
+``Variational Quantum Soft Actor-Critic,''
+\textit{arXiv preprint arXiv:2112.11921}, 2021.
+
+\bibitem{acuto2022qsac}
+A. Acuto, C. Conti, M. Mattei, \textit{et al.},
+``Variational Quantum Soft Actor-Critic for Robotic Arm Control,''
+\textit{arXiv preprint arXiv:2212.11681}, 2022.
+
+\bibitem{tseng2026hppo}
+H.-H. Tseng, S. Y.-C. Chen, and C.-Y. Kao,
+``Hybrid Quantum--Classical Proximal Policy Optimization with Variational Quantum Circuits,''
+\textit{arXiv preprint} (MiniGrid 8-qubit Amplitude PPO), 2026.
+
+\bibitem{qhrl2026option}
+``Quantum Hierarchical Reinforcement Learning via Variational Quantum Circuits,''
+\textit{arXiv preprint arXiv:2605.03434}, 2026.
+
+\bibitem{cherrat2023qpi}
+E. A. Cherrat, I. Kerenidis, and A. Prakash,
+``Quantum Reinforcement Learning via Policy Iteration,''
+\textit{Quantum Machine Intelligence}, vol. 5, 30, 2023.
+
+\bibitem{wiedemann2023qpi}
+S. M. Wiedemann, D. M. Hein, S. Udluft, and C. B. Mendl,
+``Quantum Policy Iteration via Amplitude Estimation and Grover Search -- Towards Quantum Advantage for Reinforcement Learning,''
+\textit{Transactions on Machine Learning Research (TMLR)}, 2023.
+
+\bibitem{crawford2016qbm}
+D. Crawford, A. Levit, N. Ghadermarzy, J. S. Oberoi, and P. Ronagh,
+``Reinforcement Learning Using Quantum Boltzmann Machines,''
+\textit{Quantum Information \& Computation}, vol. 18, nos. 1--2, pp. 51--74, 2018 (\textit{arXiv:1612.05695}).
+
+\bibitem{skolik2023equivariant}
+A. Skolik, M. Cattelan, S. Yarkoni, T. Bäck, and V. Dunjko,
+``Equivariant quantum circuits for learning on weighted graphs,''
+\textit{npj Quantum Information}, vol. 9, 47, 2023.
+
+\bibitem{hamqrl2024}
+TUM / Quantum Combinatorial Optimization Group,
+``Hamiltonian-based Quantum Reinforcement Learning for Neural Combinatorial Optimization,''
+2024.
+
+\bibitem{qaoa_vrp2024}
+``Hybrid Quantum Approximate Optimization Algorithm and Reinforcement Learning for Vehicle Routing,''
+\textit{arXiv preprint}, 2024.
+
+\bibitem{tn_qml2019}
+W. Huggins, P. Patil, B. Mitchell, K. B. Whaley, and E. M. Stoudenmire,
+``Towards quantum machine learning with tensor networks,''
+\textit{Quantum Science and Technology}, vol. 4, no. 2, 024001, 2019.
+
+\bibitem{cerezo2024bp}
+M. Cerezo, M. Larocca, D. García-Martín, N. L. Diaz, P. Braccia, E. Fontana, M. S. Rudolph, P. Bermejo, A. Ijaz, S. Thanasilp, E. R. Anschuetz, and Z. Holmes,
+``Does provable absence of barren plateaus imply classical simulability? Or, why we need to rethink variational quantum computing,''
+\textit{arXiv preprint arXiv:2312.09121}, 2024.
+
+\bibitem{kim2025qrlsr}
+G. S. Kim, S. Lee, I.-S. Cho, S. Park, and J. Kim,
+``Quantum Reinforcement Learning for Lightweight LEO Satellite Routing,''
+\textit{IEEE Internet of Things Journal}, 2025.
+
+\bibitem{kim2025icassp}
+G. S. Kim, S. Y.-C. Chen, S. Park, and J. Kim,
+``Quantum Reinforcement Learning for Coordinated Satellite Systems,''
+in \textit{Proc. IEEE Int. Conf. Acoustics, Speech and Signal Processing (ICASSP)}, 2025.
+
+\bibitem{kim2026qmarl}
+G. S. Kim \textit{et al.},
+``Quantum Multi-Agent Reinforcement Learning for Cooperative Mobile Access in Space-Air-Ground Integrated Networks,''
+\textit{IEEE Transactions on Mobile Computing}, 2026.
+
+\end{thebibliography}
+
+\end{document}
